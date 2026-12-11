@@ -1,16 +1,18 @@
-import { api, login, date, statuses } from "../../services/couple";
+import { api, login, date, statuses, apiOrigin, uploadAvatar } from "../../services/couple";
 import { coupleConfig } from "../../config/couple";
+
 Page({
   data: {
     tab: "menu",
     category: "all",
     search: "",
+    apiOrigin,
     catalog: {
       products: [],
       categories: [],
       config: {
-        name: "茶颜悦狗",
-        announcement: "今日小馆营业中，偏爱只为你供应。",
+        name: "茶颜小馆",
+        announcement: "今日现煮，一杯一杯认真做。",
         dailyCoins: 20,
       },
     },
@@ -22,38 +24,32 @@ Page({
     cart: {},
     total: 0,
     quantity: 0,
-    wall: "wish",
-    wallText: "",
-    entries: [],
     orders: [],
-    coupons: [],
     events: [],
     orderFilter: "all",
-    couponFilter: "available",
-    invite: "",
     nickname: "",
-    ventCount: 0,
+    avatarUrl: "",
+    needProfile: false,
     demo: coupleConfig.demoMode,
     detail: null,
     tabs: [
-      { id: "menu", name: "点一份偏爱", mark: "茶" },
-      { id: "together", name: "两个人的事", mark: "愿" },
-      { id: "orders", name: "心意订单", mark: "笺" },
-      { id: "me", name: "我的小馆", mark: "我" },
+      { id: "menu", name: "点单", mark: "茶" },
+      { id: "orders", name: "订单", mark: "单" },
+      { id: "me", name: "我的", mark: "我" },
     ],
   },
   onLoad() {
-    this.uid = wx.getStorageSync("tea-user") || "";
+    this.uid = wx.getStorageSync("shop-user") || "";
     this.restoreCart();
     this.networkHandler = (r) => {
       if (r.isConnected) this.load();
-      else this.setData({ error: "网络暂时断开，已保留心意单。连接后再试。" });
+      else this.setData({ error: "网络暂时断开，订单内容已保留。" });
     };
     wx.onNetworkStatusChange(this.networkHandler);
   },
   onShow() {
-    if (wx.getStorageSync("tea-order-done")) {
-      wx.removeStorageSync("tea-order-done");
+    if (wx.getStorageSync("shop-order-done")) {
+      wx.removeStorageSync("shop-order-done");
       this.setData({ tab: "orders" });
     }
     this.restoreCart();
@@ -66,19 +62,20 @@ Page({
     this.load().finally(() => wx.stopPullDownRefresh());
   },
   restoreCart() {
-    this.setData({ cart: wx.getStorageSync(`tea-cart-${this.uid}`) || {} });
+    this.setData({ cart: wx.getStorageSync(`shop-cart-${this.uid}`) || {} });
   },
   async load() {
     this.setData({ loading: true, error: "" });
     try {
       const catalog = await api("catalog");
       let profile = null;
-      if (this.uid)
-        profile = await api(`profile?userId=${encodeURIComponent(this.uid)}`);
+      if (this.uid) profile = await api(`profile?userId=${encodeURIComponent(this.uid)}`);
       this.setData({
         catalog,
         profile,
         nickname: profile ? profile.name : "",
+        avatarUrl: profile && profile.avatar ? apiOrigin + profile.avatar : "",
+        needProfile: !!profile && (!profile.avatar || profile.name === "微信用户"),
         demo: coupleConfig.demoMode && catalog.demo,
       });
       this.derive();
@@ -89,16 +86,7 @@ Page({
     }
   },
   derive() {
-    const {
-      catalog,
-      cart,
-      category,
-      search,
-      profile,
-      wall,
-      orderFilter,
-      couponFilter,
-    } = this.data;
+    const { catalog, cart, category, search, profile, orderFilter } = this.data;
     let total = 0,
       quantity = 0;
     catalog.products.forEach((p) => {
@@ -121,36 +109,16 @@ Page({
           ...o,
           label: statuses[o.status],
           date: date(o.createdAt),
-          mine: o.userId === this.uid,
           canCancel: ["pending", "accepted"].includes(o.status),
-          canAccept: o.partnerId === this.uid && o.status === "pending",
-          canComplete: o.partnerId === this.uid && o.status === "accepted",
           shortId: o.id.slice(0, 8),
-        })),
-      coupons: (profile ? profile.coupons : [])
-        .filter((c) => c.status === couponFilter)
-        .map((c) => ({
-          ...c,
-          label: statuses[c.status],
-          date: date(c.createdAt),
-        })),
-      entries: (profile ? profile.entries : [])
-        .filter((e) => e.kind === wall)
-        .map((e) => ({
-          ...e,
-          mine: e.userId === this.uid,
-          hearted: e.reactions.includes(this.uid),
-          date: date(e.createdAt),
         })),
       events: (profile ? profile.events : []).map((e) => ({
         ...e,
         date: date(e.createdAt),
         deltaText:
-          e.delta === undefined ? "" : `${e.delta > 0 ? "+" : ""}${e.delta} 币`,
+          e.delta === undefined ? "" : `${e.delta > 0 ? "+" : ""}${e.delta} 积分`,
       })),
-      couponCount: profile
-        ? profile.coupons.filter((c) => c.status === "available").length
-        : 0,
+      orderCount: profile ? profile.orders.length : 0,
     });
   },
   async run(fn, message) {
@@ -178,26 +146,48 @@ Page({
     this.setData({ [e.currentTarget.dataset.field]: e.detail.value });
     if (e.currentTarget.dataset.field === "search") this.derive();
   },
+  // 微信一键登录
   enter() {
     this.run(async () => {
       const u = await login();
       this.uid = u.id;
-      wx.setStorageSync("tea-user", u.id);
+      wx.setStorageSync("shop-user", u.id);
       this.restoreCart();
-    }, "欢迎入座小馆");
+    }, "欢迎光临");
   },
-  switchRole() {
-    this.run(async () => {
-      const u = await login(this.uid === "demo-a" ? "demo-b" : "demo-a");
-      this.uid = u.id;
-      wx.setStorageSync("tea-user", u.id);
-      this.restoreCart();
-    }, "已切换到另一半");
+  // 微信头像授权
+  onChooseAvatar(e) {
+    const url = e.detail.avatarUrl;
+    if (!url || !this.uid) return;
+    this.setData({ busy: true });
+    uploadAvatar(this.uid, url)
+      .then((u) => {
+        this.setData({
+          avatarUrl: `${apiOrigin}${u.avatar}`,
+          needProfile: false,
+          busy: false,
+        });
+        wx.showToast({ title: "头像已更新", icon: "none" });
+      })
+      .catch((err) => {
+        this.setData({ busy: false });
+        wx.showToast({ title: err.message, icon: "none" });
+      });
+  },
+  // 微信昵称填写
+  saveNickname() {
+    const name = (this.data.nickname || "").trim();
+    if (!name) {
+      wx.showToast({ title: "请填写昵称", icon: "none" });
+      return;
+    }
+    if (name === "微信用户") return;
+    this.run(() => api(`profile/${this.uid}`, "POST", { name }), "昵称已保存");
   },
   add(e) {
     if (!this.data.profile) {
       this.setData({ tab: "me" });
-      wx.showToast({ title: "先入座，再送出心意", icon: "none" });
+      wx.showToast({ title: "请先登录", icon: "none" });
       return;
     }
     const { id, delta } = e.currentTarget.dataset;
@@ -206,14 +196,14 @@ Page({
     const cart = { ...this.data.cart };
     const n = (cart[id] || 0) + Number(delta);
     if (n > Math.min(p.stock, p.limit)) {
-      wx.showToast({ title: "已到余量或每日限点数量", icon: "none" });
+      wx.showToast({ title: "已到余量或每日限购数量", icon: "none" });
       return;
     }
     if (n <= 0) delete cart[id];
     else cart[id] = n;
     this.setData({ cart });
-    wx.setStorageSync(`tea-cart-${this.uid}`, cart);
-    wx.removeStorageSync(`tea-pending-${this.uid}`);
+    wx.setStorageSync(`shop-cart-${this.uid}`, cart);
+    wx.removeStorageSync(`shop-pending-${this.uid}`);
     this.derive();
   },
   showDetail(e) {
@@ -229,100 +219,40 @@ Page({
   noop() {},
   checkout() {
     if (!this.data.quantity) return;
-    if (!this.data.profile.partner) {
+    if (!this.data.profile) {
       this.setData({ tab: "me" });
-      wx.showToast({ title: "请先绑定另一半", icon: "none" });
+      wx.showToast({ title: "请先登录", icon: "none" });
+      return;
+    }
+    if (this.data.needProfile) {
+      this.setData({ tab: "me" });
+      wx.showToast({ title: "请先授权头像和昵称", icon: "none" });
       return;
     }
     wx.navigateTo({ url: "/pages/couple/checkout/index" });
   },
   claim() {
-    this.run(() => api(`claim/${this.uid}`, "POST"), "每日心意已收下");
-  },
-  pair() {
-    this.run(
-      () => api(`pair/${this.uid}`, "POST", { invite: this.data.invite }),
-      "两人小馆开张啦",
-    );
-  },
-  rename() {
-    this.run(
-      () => api(`profile/${this.uid}`, "POST", { name: this.data.nickname }),
-      "昵称已更新",
-    );
-  },
-  copyInvite() {
-    wx.setClipboardData({ data: this.data.profile.invite });
+    this.run(() => api(`claim/${this.uid}`, "POST"), "签到成功");
   },
   filterOrders(e) {
     this.setData({ orderFilter: e.currentTarget.dataset.id });
     this.derive();
   },
-  filterCoupons(e) {
-    this.setData({ couponFilter: e.currentTarget.dataset.id });
-    this.derive();
-  },
   orderAction(e) {
     const { id, action } = e.currentTarget.dataset;
-    const submit = () =>
-      this.run(
-        () => api(`orders/${this.uid}/${id}`, "POST", { action }),
-        "心意状态已更新",
-      );
-    if (action === "cancel")
-      wx.showModal({
-        title: "取消这份心意？",
-        content: "爱心币和余量会原数退回。",
-        success: (r) => {
-          if (r.confirm) submit();
-        },
-      });
-    else submit();
-  },
-  redeem(e) {
     wx.showModal({
-      title: "使用这张心意券？",
-      content: "请和另一半约好时间，确认后标记为已使用。",
+      title: "取消这个订单？",
+      content: "积分和库存会原数退回。",
       success: (r) => {
         if (r.confirm)
           this.run(
-            () =>
-              api(`coupons/${this.uid}/${e.currentTarget.dataset.id}`, "POST"),
-            "已使用心意券",
+            () => api(`orders/${this.uid}/${id}`, "POST", { action }),
+            "订单已取消",
           );
       },
     });
   },
-  selectWall(e) {
-    this.setData({
-      wall: e.currentTarget.dataset.id,
-      wallText: "",
-      tab: "together",
-    });
-    this.derive();
-  },
-  tapDog() {
-    this.setData({ ventCount: this.data.ventCount + 1 });
-    wx.vibrateShort({ type: "light" });
-  },
-  sendEntry() {
-    if (!this.data.wallText.trim()) return;
-    this.run(
-      async () => {
-        await api(`entries/${this.uid}`, "POST", {
-          kind: this.data.wall,
-          text: this.data.wallText,
-        });
-        this.setData({ wallText: "" });
-      },
-      this.data.wall === "vent" ? "烦恼先放在这里" : "便笺已留在墙上",
-    );
-  },
-  entryAction(e) {
-    this.run(() =>
-      api(`entries/${this.uid}/${e.currentTarget.dataset.id}`, "POST", {
-        action: e.currentTarget.dataset.action,
-      }),
-    );
+  copyId(e) {
+    wx.setClipboardData({ data: e.currentTarget.dataset.id });
   },
 });

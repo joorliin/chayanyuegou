@@ -1,4 +1,4 @@
-import { randomBytes, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import { HttpException } from '@nestjs/common';
 import { z } from 'zod';
 import type { State, User } from './model.js';
@@ -27,22 +27,17 @@ const productSchema = z
     limit: z.number().int().min(1).max(99),
     sort: count(9999),
     active: z.boolean(),
-    art: z.enum(['hug', 'tea', 'moon', 'movie', 'bowl', 'letter', 'flower']),
+    art: z.enum(['hug', 'tea', 'moon', 'movie', 'bowl', 'letter', 'flower', 'garden']),
     tag: z.string().trim().max(16),
   })
   .strict();
 function user(s: State, uid: string): User {
-  return s.users.find((u) => u.id === uid) || fail('请先进入小馆', 404);
-}
-function partner(s: State, u: User): User {
-  const p = s.users.find((x) => x.id === u.partnerId && x.partnerId === u.id);
-  return p || fail('请先在「我的」绑定另一半');
+  return s.users.find((u) => u.id === uid) || fail('请先登录', 404);
 }
 function event(s: State, u: User, text: string, delta?: number, orderId?: string) {
   s.events.unshift({
     id: id(),
     userId: u.id,
-    partnerId: u.partnerId || undefined,
     text,
     delta,
     orderId,
@@ -64,7 +59,7 @@ export class Domain {
       .object({
         mode: z.enum(['demo', 'wechat']),
         code: z.string().max(256).optional(),
-        persona: z.enum(['demo-a', 'demo-b']).optional(),
+        persona: z.string().max(32).optional(),
       })
       .strict()
       .parse(body);
@@ -99,22 +94,18 @@ export class Domain {
     return this.db.write((s) => {
       let u = s.users.find((x) => x.openid === wx.openid);
       if (!u) {
-        let invite = randomBytes(4).toString('hex').toUpperCase();
-        while (s.users.some((x) => x.invite === invite))
-          invite = randomBytes(4).toString('hex').toUpperCase();
         u = {
           id: id(),
           openid: wx.openid,
-          name: '小馆新朋友',
+          name: '微信用户',
+          avatar: '',
           balance: s.config.initialCoins,
-          partnerId: null,
-          invite,
           lastClaim: '',
           createdAt: now(),
           lastSeen: now(),
         };
         s.users.push(u);
-        event(s, u, '初次见面，收下这份心意', u.balance);
+        event(s, u, '欢迎光临，送出新人积分', u.balance);
       }
       u.lastSeen = now();
       return publicUser(u);
@@ -137,53 +128,40 @@ export class Domain {
     const u = user(s, uid);
     return {
       ...publicUser(u),
-      partner: s.users.filter((x) => x.id === u.partnerId).map(publicUser)[0] || null,
-      coupons: s.coupons.filter((c) => c.userId === uid),
-      orders: s.orders.filter((o) => o.userId === uid || o.partnerId === uid),
-      events: s.events.filter((e) => e.userId === uid || e.partnerId === uid).slice(0, 200),
-      entries: s.entries.filter(
-        (e) => (e.userId === uid || e.partnerId === uid) && (e.kind !== 'vent' || e.userId === uid),
-      ),
+      orders: s.orders.filter((o) => o.userId === uid),
+      events: s.events.filter((e) => e.userId === uid).slice(0, 200),
       canClaim: u.lastClaim !== day(),
     };
   }
   async profileUpdate(uid: string, body: unknown) {
     const b = z
-      .object({ name: str(20) })
+      .object({ name: str(20).optional(), avatar: z.string().max(300).optional() })
       .strict()
       .parse(body);
     return this.db.write((s) => {
       const u = user(s, uid);
-      u.name = b.name;
-      event(s, u, '更新了小馆昵称');
+      if (b.name !== undefined) u.name = b.name;
+      if (b.avatar !== undefined) u.avatar = b.avatar;
+      u.lastSeen = now();
       return publicUser(u);
     });
   }
-  async pair(uid: string, body: unknown) {
-    const b = z
-      .object({ invite: str(16) })
-      .strict()
-      .parse(body);
+  async setAvatar(uid: string, avatar: string) {
     return this.db.write((s) => {
       const u = user(s, uid);
-      if (u.partnerId) fail('你已绑定另一半');
-      const p = s.users.find((x) => x.invite === b.invite.toUpperCase());
-      if (!p || p.id === uid) fail('邀请码不正确');
-      if (p.partnerId) fail('对方已绑定另一半');
-      u.partnerId = p.id;
-      p.partnerId = uid;
-      event(s, u, `${u.name}与${p.name}，小馆开张了`);
+      u.avatar = avatar;
+      u.lastSeen = now();
       return publicUser(u);
     });
   }
   async claim(uid: string) {
     return this.db.write((s) => {
       const u = user(s, uid);
-      if (u.lastClaim === day()) fail('今天的心意已经领过啦');
+      if (u.lastClaim === day()) fail('今天已经签到过了');
       u.lastClaim = day();
       u.balance += s.config.dailyCoins;
       u.lastSeen = now();
-      event(s, u, '领取每日心意', s.config.dailyCoins);
+      event(s, u, '每日签到', s.config.dailyCoins);
       return publicUser(u);
     });
   }
@@ -212,10 +190,9 @@ export class Domain {
         if (previous.fingerprint !== fingerprint) fail('本次请求内容已变化，请重新确认', 409);
         return previous;
       }
-      if (s.config.maintenance) fail('小馆正在休息，请稍后再来', 503);
-      const p = partner(s, u);
+      if (s.config.maintenance) fail('门店正在休息，请稍后再来', 503);
       if (new Set(b.items.map((i) => i.productId)).size !== b.items.length)
-        fail('互动项目不可重复提交');
+        fail('同一商品请合并数量');
       const items = b.items.map((i) => {
         const product = s.products.find(
           (p) =>
@@ -223,9 +200,8 @@ export class Domain {
             p.active &&
             s.categories.some((c) => c.id === p.categoryId && c.active),
         );
-        if (!product) return fail('有项目已下架，请刷新菜单');
+        if (!product) return fail('有商品已下架，请刷新菜单');
         if (product.stock < i.quantity) fail(`${product.name}余量不足`);
-        // Per-person, per-Shanghai-day limit; cancelled orders release the quota.
         const already = s.orders
           .filter(
             (o) =>
@@ -248,7 +224,7 @@ export class Domain {
         };
       });
       const total = items.reduce((n, i) => n + i.price * i.quantity, 0);
-      if (u.balance < total) fail('爱心币不够啦，可以领取每日心意');
+      if (u.balance < total) fail('积分不足，可以每日签到领取');
       for (const item of items)
         s.products.find((p) => p.id === item.productId)!.stock -= item.quantity;
       u.balance -= total;
@@ -256,7 +232,6 @@ export class Domain {
       const order = {
         id: id(),
         userId: uid,
-        partnerId: p.id,
         status: 'pending' as const,
         total,
         note: b.note,
@@ -267,7 +242,7 @@ export class Domain {
         updatedAt: now(),
       };
       s.orders.unshift(order);
-      event(s, u, `送出一份心意：${items.map((i) => i.name).join('、')}`, -total, order.id);
+      event(s, u, `下单：${items.map((i) => `${i.name}×${i.quantity}`).join('、')}`, -total, order.id);
       return order;
     });
   }
@@ -277,109 +252,31 @@ export class Domain {
       .strict()
       .parse(body);
     return this.db.write((s) => {
-      const o = s.orders.find((x) => x.id === orderId) || fail('找不到这份心意', 404);
-      if (!admin && o.userId !== uid && o.partnerId !== uid) fail('这份心意不属于你们', 403);
+      const o = s.orders.find((x) => x.id === orderId) || fail('找不到这个订单', 404);
+      if (!admin && o.userId !== uid) fail('这个订单不属于你', 403);
       const u = user(s, o.userId);
       if (b.action === 'cancel') {
         if (o.status === 'cancelled') return o;
-        if (o.status === 'completed') fail('已完成的心意不能取消');
+        if (o.status === 'completed') fail('已完成的订单不能取消');
         o.status = 'cancelled';
         u.balance += o.total;
         for (const i of o.items) {
           const p = s.products.find((x) => x.id === i.productId);
           if (p) p.stock += i.quantity;
         }
-        event(s, u, '心意已取消，爱心币原数退回', o.total, o.id);
+        event(s, u, '订单已取消，积分原数退回', o.total, o.id);
       } else {
-        if (!admin && uid !== o.partnerId) fail('请由收到心意的另一半操作', 403);
+        if (!admin) fail('订单状态由门店处理', 403);
         const target = b.action === 'accept' ? 'accepted' : 'completed';
         if (o.status === target) return o;
         if (o.status !== (b.action === 'accept' ? 'pending' : 'accepted'))
           fail('订单状态已变化，请刷新后重试', 409);
         o.status = target;
-        if (target === 'completed')
-          for (const i of o.items)
-            for (let n = 0; n < i.quantity; n++)
-              s.coupons.unshift({
-                id: id(),
-                userId: o.userId,
-                partnerId: o.partnerId,
-                orderId: o.id,
-                name: i.name,
-                status: 'available',
-                createdAt: now(),
-              });
-        event(
-          s,
-          u,
-          target === 'accepted' ? '另一半接下了你的心意' : '心意已确认，互动券已放入券包',
-          undefined,
-          o.id,
-        );
+        event(s, u, target === 'accepted' ? '门店已接单，正在制作' : '订单已完成', undefined, o.id);
       }
       o.updatedAt = now();
       if (admin) log(s, '订单处理', o.id, b.action);
       return o;
-    });
-  }
-  async redeem(uid: string, couponId: string) {
-    return this.db.write((s) => {
-      const c =
-        s.coupons.find((c) => c.id === couponId && c.userId === uid) || fail('找不到这张券', 404);
-      if (c.status === 'used') return c;
-      c.status = 'used';
-      c.usedAt = now();
-      const u = user(s, uid);
-      u.lastSeen = now();
-      event(s, u, `使用了「${c.name}」互动券`, undefined, c.orderId);
-      return c;
-    });
-  }
-  async entry(uid: string, body: unknown) {
-    const b = z
-      .object({ kind: z.enum(['wish', 'blessing', 'vent']), text: str(300) })
-      .strict()
-      .parse(body);
-    return this.db.write((s) => {
-      const u = user(s, uid);
-      const p = partner(s, u);
-      const e = {
-        id: id(),
-        ...b,
-        userId: uid,
-        partnerId: p.id,
-        createdAt: now(),
-        resolved: false,
-        reactions: [],
-      };
-      s.entries.unshift(e);
-      u.lastSeen = now();
-      if (b.kind !== 'vent')
-        event(s, u, b.kind === 'wish' ? '在许愿墙留下一个愿望' : '送出一份平安祝福');
-      return e;
-    });
-  }
-  async react(uid: string, entryId: string, body: unknown) {
-    const b = z
-      .object({ action: z.enum(['heart', 'resolve', 'delete']) })
-      .strict()
-      .parse(body);
-    return this.db.write((s) => {
-      user(s, uid);
-      const e =
-        s.entries.find(
-          (x) =>
-            x.id === entryId && (x.userId === uid || (x.partnerId === uid && x.kind !== 'vent')),
-        ) || fail('找不到这张便笺', 404);
-      if (b.action === 'delete') {
-        if (e.userId !== uid) fail('只能删除自己的便笺', 403);
-        s.entries = s.entries.filter((x) => x.id !== entryId);
-        return { deleted: true };
-      }
-      if (b.action === 'resolve') {
-        e.resolved = true;
-      } else if (!e.reactions.includes(uid)) e.reactions.push(uid);
-      return e;
     });
   }
   async admin() {
@@ -388,12 +285,11 @@ export class Domain {
     return {
       ...s,
       users: s.users.map(publicUser),
-      entries: undefined,
       events: undefined,
       stats: {
         orders: s.orders.length,
         pending: s.orders.filter((o) => o.status === 'pending').length,
-        couponUses: s.coupons.filter((c) => c.status === 'used').length,
+        completed: s.orders.filter((o) => o.status === 'completed').length,
         activeUsers: s.users.filter(
           (u) => Date.now() - new Date(u.lastSeen).getTime() < 7 * 86400000,
         ).length,
@@ -425,11 +321,11 @@ export class Domain {
       return this.db.write((s) => {
         if (!s.categories.some((c) => c.id === b.categoryId)) fail('请选择有效分类');
         const old = s.products.find((p) => p.id === entityId);
-        if (entityId !== 'new' && !old) fail('项目不存在', 404);
+        if (entityId !== 'new' && !old) fail('商品不存在', 404);
         const value = { ...b, id: old?.id || id() };
         if (old) Object.assign(old, value);
         else s.products.push(value);
-        log(s, '保存互动项目', value.id, value.name);
+        log(s, '保存商品', value.id, value.name);
         return value;
       });
     }
@@ -457,10 +353,10 @@ export class Domain {
         .parse(body);
       return this.db.write((s) => {
         const u = user(s, entityId);
-        if (u.balance + b.delta < 0) fail('余额不能为负数');
+        if (u.balance + b.delta < 0) fail('积分不能为负数');
         u.name = b.name;
         u.balance += b.delta;
-        event(s, u, `小馆调整：${b.reason}`, b.delta);
+        event(s, u, `门店调整：${b.reason}`, b.delta);
         log(s, '更新用户', u.id, JSON.stringify(b));
         return publicUser(u);
       });

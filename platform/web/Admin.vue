@@ -13,10 +13,10 @@ const tab = ref('products'),
   editId = ref('new'),
   editKind = ref('');
 const tabs: Record<string, string> = {
-  products: '互动项目',
+  products: '商品',
   categories: '菜单分类',
-  orders: '心意订单',
-  users: '小馆用户',
+  orders: '订单',
+  users: '顾客',
   logs: '操作日志',
   config: '基础配置',
 };
@@ -79,7 +79,7 @@ async function save() {
 async function orderAction(row: any, action: string) {
   try {
     await ElMessageBox.confirm(
-      `确认${action === 'cancel' ? '取消并退回爱心币' : action === 'accept' ? '接下这份心意' : '确认承诺并生成互动券'}？`,
+      `确认${action === 'cancel' ? '取消并退回积分' : action === 'accept' ? '接单开始制作' : '标记为已完成'}？`,
       '处理订单',
       { confirmButtonText: '确认', cancelButtonText: '返回' },
     );
@@ -108,8 +108,8 @@ onMounted(load);
   <div class="admin-shell">
     <aside class="admin-sidebar">
       <a href="/couple/" class="brand"
-        ><span class="brand-mark">茶<small>犬</small></span
-        ><span>茶颜悦狗<small>小馆管理</small></span></a
+        ><span class="brand-mark">茶<small>馆</small></span
+        ><span>茶颜小馆<small>门店管理</small></span></a
       >
       <nav aria-label="后台导航">
         <button
@@ -124,8 +124,8 @@ onMounted(load);
           {{ name }}
         </button>
       </nav>
-      <a href="/couple/" class="text-link"><Icon name="arrow" /> 回到两人小馆</a>
-      <p>简易管理 · 修改直接入库<br />仅虚拟互动，无支付与发货</p>
+      <a href="/couple/" class="text-link"><Icon name="arrow" /> 回到门店</a>
+      <p>简易管理 · 修改直接入库<br />积分点单，无真实支付</p>
     </aside>
     <main class="admin-main" v-loading="loading">
       <header class="page-heading">
@@ -134,8 +134,8 @@ onMounted(load);
           <p>
             {{
               tab === 'products'
-                ? '今天供应哪些小欢喜，由你决定。'
-                : '小馆的每一份心意，都有迹可循。'
+                ? '今天供应哪些饮品，由你决定。'
+                : '门店的每一笔订单，都有迹可循。'
             }}
           </p>
         </div>
@@ -157,13 +157,13 @@ onMounted(load);
       <template v-if="data"
         ><section class="admin-stats" aria-label="数据看板">
           <div>
-            <span>累计心意订单</span><strong>{{ data.stats.orders }}</strong>
+            <span>累计订单</span><strong>{{ data.stats.orders }}</strong>
           </div>
           <div>
-            <span>等待回应</span><strong>{{ data.stats.pending }}</strong>
+            <span>待接单</span><strong>{{ data.stats.pending }}</strong>
           </div>
           <div>
-            <span>已使用互动券</span><strong>{{ data.stats.couponUses }}</strong>
+            <span>已完成订单</span><strong>{{ data.stats.completed }}</strong>
           </div>
           <div>
             <span>近 7 天活跃用户</span><strong>{{ data.stats.activeUsers }}</strong>
@@ -192,7 +192,7 @@ onMounted(load);
             :row-key="'id'"
           >
             <template v-if="tab === 'products'"
-              ><el-table-column label="互动项目" min-width="220"
+              ><el-table-column label="商品" min-width="220"
                 ><template #default="{ row }"
                   ><div class="admin-product">
                     <img :src="`/couple/art/${row.art}.svg`" alt="" />
@@ -208,7 +208,7 @@ onMounted(load);
                 }}</template></el-table-column
               ><el-table-column
                 prop="price"
-                label="爱心币"
+                label="积分"
                 align="right"
                 width="90"
               /><el-table-column
@@ -259,7 +259,7 @@ onMounted(load);
               ></template
             >
             <template v-else-if="tab === 'orders'"
-              ><el-table-column label="心意 / 编号" min-width="240"
+              ><el-table-column label="订单 / 编号" min-width="240"
                 ><template #default="{ row }"
                   ><strong>{{
                     row.items.map((i: any) => `${i.name} ×${i.quantity}`).join('、')
@@ -267,14 +267,13 @@ onMounted(load);
                   ><small class="block">{{ row.id }}</small
                   ><small v-if="row.note">备注：{{ row.note }}</small></template
                 ></el-table-column
-              ><el-table-column label="双方" min-width="140"
+              ><el-table-column label="顾客" min-width="140"
                 ><template #default="{ row }"
-                  >{{ data.users.find((u: any) => u.id === row.userId)?.name }} →
-                  {{ data.users.find((u: any) => u.id === row.partnerId)?.name }}</template
+                  >{{ data.users.find((u: any) => u.id === row.userId)?.name || '—' }}</template
                 ></el-table-column
               ><el-table-column
                 prop="total"
-                label="爱心币"
+                label="积分"
                 width="90"
                 align="right"
               /><el-table-column label="状态" width="115"
@@ -289,37 +288,29 @@ onMounted(load);
                     :disabled="busy"
                     @click="orderAction(row, 'accept')"
                   >
-                    接下</button
+                    接单</button
                   ><button
                     v-if="row.status === 'accepted'"
                     class="table-action"
                     :disabled="busy"
                     @click="orderAction(row, 'complete')"
                   >
-                    确认承诺</button
+                    标记完成</button
                   ><button
                     v-if="['pending', 'accepted'].includes(row.status)"
                     class="table-action"
                     :disabled="busy"
                     @click="orderAction(row, 'cancel')"
                   >
-                    取消退币
+                    取消退款
                   </button></template
                 ></el-table-column
               ></template
             >
             <template v-else-if="tab === 'users'"
               ><el-table-column prop="name" label="昵称" min-width="130" /><el-table-column
-                prop="invite"
-                label="邀请码"
-                min-width="110"
-              /><el-table-column label="另一半" min-width="130"
-                ><template #default="{ row }">{{
-                  data.users.find((u: any) => u.id === row.partnerId)?.name || '未绑定'
-                }}</template></el-table-column
-              ><el-table-column
                 prop="balance"
-                label="爱心币余额"
+                label="积分余额"
                 align="right"
                 min-width="120"
               /><el-table-column label="最近活跃" min-width="160"
@@ -344,14 +335,14 @@ onMounted(load);
           </el-table></template
         >
         <section v-else class="config-panel">
-          <h2>小馆基础配置</h2>
+          <h2>门店基础配置</h2>
           <dl>
             <template
               v-for="(name, key) in {
-                name: '小馆名称',
+                name: '门店名称',
                 announcement: '营业公告',
-                dailyCoins: '每日赠币',
-                initialCoins: '新用户赠币',
+                dailyCoins: '每日签到积分',
+                initialCoins: '新用户积分',
                 maintenance: '暂停点单',
               }"
               :key="key"
@@ -370,7 +361,7 @@ onMounted(load);
           <button class="primary" @click="settings">编辑配置</button>
         </section>
         <p class="admin-footnote">
-          数据来自当前数据库。示例角色仅在体验模式中提供；爱心币不具备货币价值。
+          数据来自当前数据库。体验账号仅在体验模式中提供；积分不具备货币价值。
         </p></template
       >
     </main>
@@ -380,7 +371,7 @@ onMounted(load);
         editKind === 'config'
           ? '基础配置'
           : editId === 'new'
-            ? '新增' + (editKind === 'products' ? '互动项目' : '分类')
+            ? '新增' + (editKind === 'products' ? '商品' : '分类')
             : '编辑' + (editKind === 'users' ? '用户' : '内容')
       "
       width="560px"
@@ -401,11 +392,11 @@ onMounted(load);
                 :label="c.name" /></el-select></el-form-item
           ><el-form-item label="一句话介绍"
             ><el-input v-model="form.subtitle" maxlength="60" /></el-form-item
-          ><el-form-item label="互动说明"
+          ><el-form-item label="商品说明"
             ><el-input type="textarea" v-model="form.description" :rows="3" maxlength="500"
           /></el-form-item>
           <div class="form-grid">
-            <el-form-item label="爱心币"
+            <el-form-item label="积分"
               ><el-input-number
                 v-model="form.price"
                 :min="0"
@@ -417,7 +408,7 @@ onMounted(load);
                 :min="0"
                 :max="100000"
                 :precision="0" /></el-form-item
-            ><el-form-item label="每人每日限点"
+            ><el-form-item label="每日限购"
               ><el-input-number
                 v-model="form.limit"
                 :min="1"
@@ -432,12 +423,13 @@ onMounted(load);
               ><el-option
                 v-for="(name, key) in {
                   tea: '茶壶',
-                  hug: '抱抱',
-                  moon: '月下',
-                  movie: '电影',
-                  bowl: '晚餐',
-                  letter: '书信',
+                  hug: '抱枕',
+                  moon: '月夜',
+                  movie: '放映',
+                  bowl: '碗食',
+                  letter: '信件',
                   flower: '花枝',
+                  garden: '庭院',
                 }"
                 :key="key"
                 :value="key"
@@ -458,7 +450,7 @@ onMounted(load);
           ><el-form-item label="展示"><el-switch v-model="form.active" /></el-form-item
         ></template>
         <template v-if="editKind === 'users'"
-          ><el-form-item label="爱心币调整量（负数为扣减）"
+          ><el-form-item label="积分调整量（负数为扣减）"
             ><el-input-number
               v-model="form.delta"
               :min="-10000"
@@ -470,13 +462,13 @@ onMounted(load);
         <template v-if="editKind === 'config'"
           ><el-form-item label="营业公告"
             ><el-input v-model="form.announcement" maxlength="120" /></el-form-item
-          ><el-form-item label="每日赠币"
+          ><el-form-item label="每日签到积分"
             ><el-input-number
               v-model="form.dailyCoins"
               :min="0"
               :max="1000"
               :precision="0" /></el-form-item
-          ><el-form-item label="新用户赠币"
+          ><el-form-item label="新用户积分"
             ><el-input-number
               v-model="form.initialCoins"
               :min="0"

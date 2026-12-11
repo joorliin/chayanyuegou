@@ -6,6 +6,8 @@ platform/bin/
 
 # 本地数据与密钥（绝不提交）
 platform/.data/
+platform/.data*/
+platform/uploads/
 .env
 .env.local
 
