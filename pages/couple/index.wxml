@@ -65,8 +65,8 @@
           </button>
         </view>
         <view class="profile-main">
-          <input class="nickname-input" type="nickname" value="{{nickname}}" placeholder="填写微信昵称" data-field="nickname" bindinput="input"/>
-          <text class="profile-tip">{{needProfile ? '点右侧头像换微信头像，昵称点一下可用微信昵称' : '欢迎回来'}}</text>
+          <input class="nickname-input" type="nickname" value="{{nickname}}" placeholder="点这里选微信昵称" data-field="nickname" bindinput="input"/>
+          <text class="profile-tip">{{needProfile ? '点昵称框 → 键盘上方选「使用微信昵称」' : '欢迎回来'}}</text>
         </view>
         <button class="save-btn" bindtap="saveNickname" disabled="{{busy || !nickname}}">保存</button>
       </view>
