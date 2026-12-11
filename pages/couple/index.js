@@ -35,6 +35,8 @@ Page({
     needProfile: false,
     demo: coupleConfig.demoMode,
     detail: null,
+    // 开发者工具旧版本不支持 input type="nickname"，会报属性类型非法
+    isDevtools: false,
     tabs: [
       { id: "menu", name: "点单", mark: "茶" },
       { id: "wall", name: "留言墙", mark: "墙" },
@@ -43,6 +45,10 @@ Page({
     ],
   },
   onLoad() {
+    try {
+      const info = wx.getDeviceInfo ? wx.getDeviceInfo() : wx.getSystemInfoSync();
+      this.setData({ isDevtools: info.platform === "devtools" });
+    } catch (e) {}
     this.uid = wx.getStorageSync("shop-user") || "";
     this.restoreCart();
     this.networkHandler = (r) => {
