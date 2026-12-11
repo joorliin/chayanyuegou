@@ -21,3 +21,19 @@ page{background:#f7f6f2;color:#293c34;font-family:PingFang SC,Microsoft YaHei,sa
 .balance-card .outline[disabled]{background:transparent;color:rgba(255,255,255,.55);border-color:rgba(255,255,255,.35)}
 .profile-links>view{background:#fffef9;border:1rpx solid #e3e5dd;border-radius:12rpx}
 .settings{background:#fffef9;border:1rpx solid #e3e5dd;border-radius:12rpx;padding:30rpx}
+/* ===== 出气筒沙包 ===== */
+.bag-stage{position:relative;height:620rpx;background:#eceee5;border-radius:12rpx;overflow:hidden;margin:24rpx 0;display:flex;align-items:center;justify-content:center}
+.bag-stage.shake{animation:stage-shake .34s ease-out}
+@keyframes stage-shake{0%,100%{transform:translateX(0)}20%{transform:translateX(-10rpx)}40%{transform:translateX(10rpx)}60%{transform:translateX(-6rpx)}80%{transform:translateX(6rpx)}}
+.bag-stats{position:absolute;left:24rpx;top:22rpx;display:flex;gap:24rpx;font-size:22rpx;color:#5c6b61;z-index:2}
+.bag-hit-area{padding:20rpx 40rpx 40rpx}
+.bag{position:relative;width:200rpx;padding-top:56rpx}
+.bag.hitting{animation:bag-hit .3s ease-out}
+@keyframes bag-hit{0%{transform:scale(1) rotate(0)}35%{transform:scale(.9,1.07) rotate(-5deg)}70%{transform:scale(1.06,.95) rotate(4deg)}100%{transform:scale(1) rotate(0)}}
+.bag-rope{position:absolute;top:-16rpx;left:50%;margin-left:-3rpx;width:6rpx;height:96rpx;background:#9c7b55;border-radius:3rpx}
+.bag-ring{position:absolute;top:-34rpx;left:50%;margin-left:-13rpx;width:26rpx;height:26rpx;border-radius:50%;background:#9c7b55;box-shadow:inset 0 0 0 8rpx #eceee5}
+.bag-body{width:200rpx;height:262rpx;background:linear-gradient(160deg,#cf9256,#8a5628);border-radius:26rpx 26rpx 44rpx 44rpx;box-shadow:inset -20rpx -12rpx 32rpx rgba(0,0,0,.28),0 18rpx 34rpx rgba(0,0,0,.16);display:flex;align-items:center;justify-content:center;color:rgba(255,255,255,.4);font-size:28rpx;font-family:KaiTi,serif;letter-spacing:6rpx}
+.bag-tip{position:absolute;bottom:20rpx;left:0;right:0;text-align:center;font-size:20rpx;color:#7c8a80}
+.hit-text{position:absolute;font-size:44rpx;line-height:1;font-weight:bold;color:#8a5628;pointer-events:none;animation:float-up .9s ease-out forwards;z-index:3;white-space:nowrap}
+.hit-text.crit{font-size:60rpx;color:#d94f3d;text-shadow:0 0 14rpx rgba(217,79,61,.45)}
+@keyframes float-up{0%{opacity:0;transform:translateY(10rpx) scale(.5)}20%{opacity:1;transform:translateY(-6rpx) scale(1.2)}45%{transform:translateY(-46rpx) scale(1)}100%{opacity:0;transform:translateY(-130rpx) scale(1)}}

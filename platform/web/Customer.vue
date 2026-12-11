@@ -46,6 +46,43 @@ const checkout = ref(false),
   nickname = ref(''),
   wall = ref<'wish' | 'blessing' | 'vent'>('wish'),
   wallText = ref('');
+const hits = ref<{ id: number; text: string; crit: boolean; x: number; y: number }[]>([]),
+  combo = ref(0),
+  damage = ref(0),
+  hitting = ref(false),
+  shake = ref(false);
+let hitSeq = 0,
+  lastHit = 0,
+  bagTimer: ReturnType<typeof setTimeout> | undefined;
+
+function punch() {
+  const now = Date.now();
+  combo.value = now - lastHit < 900 ? combo.value + 1 : 1;
+  lastHit = now;
+  const crit = Math.random() < 0.18;
+  const base = 5 + Math.floor(Math.random() * 9);
+  const dmg = crit ? base * 3 : base;
+  hitSeq += 1;
+  const id = hitSeq;
+  hits.value.push({
+    id,
+    text: crit ? `-${dmg} 暴击!` : `-${dmg}`,
+    crit,
+    x: 30 + Math.random() * 170,
+    y: 70 + Math.random() * 140,
+  });
+  damage.value += dmg;
+  hitting.value = true;
+  shake.value = crit;
+  if (bagTimer) clearTimeout(bagTimer);
+  bagTimer = setTimeout(() => {
+    hitting.value = false;
+    shake.value = false;
+  }, 320);
+  setTimeout(() => {
+    hits.value = hits.value.filter((h) => h.id !== id);
+  }, 900);
+}
 
 const nav = [
   { id: 'menu', name: '点单', icon: 'leaf' },
@@ -338,6 +375,19 @@ onUnmounted(() => document.removeEventListener('visibilitychange', onVisible));
         </p>
         <img :src="`/couple/art/${wall === 'vent' ? 'hug' : 'flower'}.svg`" alt="" />
       </section>
+      <div v-if="wall === 'vent'" class="bag-stage" :class="{ shake }">
+        <div class="bag-stats"><span>连击 {{ combo }}</span><span>累计伤害 {{ damage }}</span></div>
+        <div class="bag-hit-area" @click="punch">
+          <div class="bag" :class="{ hitting }">
+            <span class="bag-rope"></span><span class="bag-ring"></span>
+            <div class="bag-body">沙包</div>
+          </div>
+        </div>
+        <span v-for="h in hits" :key="h.id" class="hit-text" :class="{ crit: h.crit }" :style="{ left: h.x + 'px', top: h.y + 'px' }">
+          {{ h.text }}
+        </span>
+        <div class="bag-tip">点沙包出气 · 每下随机伤害，有小概率暴击</div>
+      </div>
       <div v-if="!profile" class="login-panel">
         <h2>登录后就能留言</h2>
         <p>微信小程序内登录后可发布便笺。</p>
@@ -432,6 +482,19 @@ onUnmounted(() => document.removeEventListener('visibilitychange', onVisible));
         <a href="/couple/admin/" class="text-link">门店后台 <Icon name="arrow" /></a>
       </div>
 
+      <div v-if="wall === 'vent'" class="bag-stage" :class="{ shake }">
+        <div class="bag-stats"><span>连击 {{ combo }}</span><span>累计伤害 {{ damage }}</span></div>
+        <div class="bag-hit-area" @click="punch">
+          <div class="bag" :class="{ hitting }">
+            <span class="bag-rope"></span><span class="bag-ring"></span>
+            <div class="bag-body">沙包</div>
+          </div>
+        </div>
+        <span v-for="h in hits" :key="h.id" class="hit-text" :class="{ crit: h.crit }" :style="{ left: h.x + 'px', top: h.y + 'px' }">
+          {{ h.text }}
+        </span>
+        <div class="bag-tip">点沙包出气 · 每下随机伤害，有小概率暴击</div>
+      </div>
       <div v-if="!profile" class="login-panel">
         <img :src="'/couple/art/tea.svg'" alt="一杯茶" />
         <h2>欢迎光临</h2>

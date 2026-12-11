@@ -28,7 +28,18 @@
     <view class="page-title">留言墙<text>许愿、祈福，或者把烦恼放这里。</text></view>
     <view class="filters"><view class="{{wall === 'wish' ? 'selected' : ''}}" data-id="wish" bindtap="selectWall">许愿墙</view><view class="{{wall === 'blessing' ? 'selected' : ''}}" data-id="blessing" bindtap="selectWall">祈福墙</view><view class="{{wall === 'vent' ? 'selected' : ''}}" data-id="vent" bindtap="selectWall">出气筒</view></view>
     <view class="wall-intro"><view class="heading">{{wall === 'wish' ? '把愿望，写给明天' : wall === 'blessing' ? '平安喜乐，都送给你' : '不开心，先放在这里'}}</view><view class="subtitle">{{wall === 'vent' ? '只对自己可见。把气放在这里，不带给别人。' : wall === 'wish' ? '写下想实现的小事，实现了就打个勾。' : '给路过的人一句祝福。'}}</view><image src="/assets/couple/{{wall === 'vent' ? 'hug' : 'flower'}}.png" mode="aspectFit"/></view>
-    <view wx:if="{{!profile}}" class="empty">登录后就能留言<button class="primary" data-tab="me" bindtap="switchTab">去登录</button></view>
+    <view wx:if="{{wall === 'vent'}}" class="bag-stage {{shake ? 'shake' : ''}}">
+      <view class="bag-stats"><text>连击 {{combo}}</text><text>累计伤害 {{damage}}</text></view>
+      <view class="bag-hit-area" bindtap="punch" hover-class="none">
+        <view class="bag {{hitting ? 'hitting' : ''}}">
+          <view class="bag-rope"></view>
+          <view class="bag-ring"></view>
+          <view class="bag-body">沙包</view>
+        </view>
+      </view>
+      <view wx:for="{{hits}}" wx:key="id" class="hit-text {{item.crit ? 'crit' : ''}}" style="left:{{item.x}}rpx;top:{{item.y}}rpx">{{item.text}}</view>
+      <view class="bag-tip">点沙包出气 · 每下随机伤害，有小概率暴击</view>
+    </view>    <view wx:if="{{!profile}}" class="empty">登录后就能留言<button class="primary" data-tab="me" bindtap="switchTab">去登录</button></view>
     <block wx:else>
       <view class="wall-form"><textarea value="{{wallText}}" data-field="wallText" bindinput="input" maxlength="300" placeholder="{{wall === 'vent' ? '写下此刻想说的话…' : wall === 'wish' ? '想实现的一件小事…' : '想送出的祝福…'}}"/><view class="form-footer"><text>{{wallText.length}} / 300</text><button class="primary" bindtap="sendEntry" loading="{{busy}}" disabled="{{busy || !wallText}}">留在墙上</button></view></view>
       <view wx:for="{{entries}}" wx:key="id" class="note"><view class="muted">{{item.displayName}} · {{item.date}}</view><view class="note-text">{{item.text}}</view><view class="actions"><button wx:if="{{wall !== 'vent'}}" data-id="{{item.id}}" data-action="heart" bindtap="entryAction" disabled="{{busy || item.hearted}}">♡ {{item.reactions.length}} 份回应</button><button wx:if="{{wall === 'wish' && item.mine}}" data-id="{{item.id}}" data-action="resolve" bindtap="entryAction" disabled="{{busy || item.resolved}}">{{item.resolved ? '已实现' : '标记实现'}}</button><button wx:if="{{item.mine}}" data-id="{{item.id}}" data-action="delete" bindtap="entryAction" disabled="{{busy}}">删除</button></view></view>

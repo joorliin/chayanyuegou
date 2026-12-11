@@ -37,6 +37,11 @@ Page({
     detail: null,
     // 开发者工具旧版本不支持 input type="nickname"，会报属性类型非法
     isDevtools: false,
+    hits: [],
+    combo: 0,
+    damage: 0,
+    hitting: false,
+    shake: false,
     tabs: [
       { id: "menu", name: "点单", mark: "茶" },
       { id: "wall", name: "留言墙", mark: "墙" },
@@ -269,6 +274,42 @@ Page({
           );
       },
     });
+  },
+  // 出气筒沙包：随机伤害 + 暴击
+  punch() {
+    const now = Date.now();
+    this.combo = now - (this.lastHit || 0) < 900 ? (this.combo || 0) + 1 : 1;
+    this.lastHit = now;
+    const crit = Math.random() < 0.18;
+    const base = 5 + Math.floor(Math.random() * 9);
+    const dmg = crit ? base * 3 : base;
+    this.hitSeq = (this.hitSeq || 0) + 1;
+    const hit = {
+      id: this.hitSeq,
+      text: crit ? "-" + dmg + " 暴击!" : "-" + dmg,
+      crit,
+      x: 90 + Math.floor(Math.random() * 300),
+      y: 130 + Math.floor(Math.random() * 220),
+    };
+    this.setData({
+      hits: this.data.hits.concat(hit),
+      combo: this.combo,
+      damage: this.data.damage + dmg,
+      hitting: true,
+      shake: crit,
+    });
+    clearTimeout(this.bagTimer);
+    this.bagTimer = setTimeout(() => this.setData({ hitting: false, shake: false }), 320);
+    setTimeout(() => {
+      this.setData({ hits: this.data.hits.filter((h) => h.id !== hit.id) });
+    }, 900);
+    if (crit) wx.vibrateShort({ type: "heavy" });
+    else wx.vibrateShort({ type: "light" });
+  },
+  resetPunch() {
+    this.setData({ hits: [], combo: 0, damage: 0 });
+    this.combo = 0;
+    this.lastHit = 0;
   },
   selectWall(e) {
     this.setData({ wall: e.currentTarget.dataset.id });
