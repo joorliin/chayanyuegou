@@ -49,7 +49,7 @@
   </block>
 
   <block wx:else>
-    <view class="page-title">我的</view>
+    <view class="page-title">我的<text>积分、订单和资料都在这里。</text></view>
     <view wx:if="{{!profile}}" class="login">
       <image src="/assets/couple/tea.png" mode="aspectFit"/>
       <view class="heading">欢迎光临</view>
@@ -58,15 +58,17 @@
     </view>
     <block wx:else>
       <view class="profile-card">
-        <button class="avatar-pick" open-type="chooseAvatar" bindchooseavatar="onChooseAvatar" disabled="{{busy}}">
-          <image wx:if="{{avatarUrl}}" class="avatar-img" src="{{avatarUrl}}" mode="aspectFill"/>
-          <view wx:else class="avatar-empty">微信<br/>头像</view>
-        </button>
+        <view class="avatar-wrap">
+          <button class="avatar-pick" open-type="chooseAvatar" bindchooseavatar="onChooseAvatar" disabled="{{busy}}">
+            <image wx:if="{{avatarUrl}}" class="avatar-img" src="{{avatarUrl}}" mode="aspectFill"/>
+            <view wx:else class="avatar-empty">头像</view>
+          </button>
+        </view>
         <view class="profile-main">
           <input class="nickname-input" type="nickname" value="{{nickname}}" placeholder="填写微信昵称" data-field="nickname" bindinput="input"/>
-          <view class="subtitle">{{needProfile ? '点击头像和昵称，自动使用微信资料' : '欢迎回来'}}</view>
+          <text class="profile-tip">{{needProfile ? '点右侧头像换微信头像，昵称点一下可用微信昵称' : '欢迎回来'}}</text>
         </view>
-        <button class="outline small" bindtap="saveNickname" disabled="{{busy || !nickname}}">保存</button>
+        <button class="save-btn" bindtap="saveNickname" disabled="{{busy || !nickname}}">保存</button>
       </view>
       <view class="balance-card">
         <view><text class="label">我的积分</text><text class="number">{{profile.balance}}</text></view>
