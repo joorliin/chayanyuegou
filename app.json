@@ -1,0 +1,17 @@
+{
+  "window": {
+    "navigationBarTextStyle": "black",
+    "navigationBarTitleText": "茶颜悦狗",
+    "backgroundColor": "#f7f6f2",
+    "navigationBarBackgroundColor": "#f7f6f2",
+    "backgroundTextStyle": "dark"
+  },
+  "sitemapLocation": "sitemap.json",
+  "pages": [
+    "pages/couple/index",
+    "pages/couple/checkout/index"
+  ],
+  "lazyCodeLoading": "requiredComponents",
+  "style": "v2",
+  "usingComponents": {}
+}

@@ -1,0 +1,29 @@
+services:
+  couple-db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: couple
+      POSTGRES_USER: couple
+      POSTGRES_PASSWORD: ${COUPLE_DB_PASSWORD:?Set COUPLE_DB_PASSWORD}
+    volumes:
+      - couple-db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U couple -d couple"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+  couple:
+    build: ./platform
+    ports: ["127.0.0.1:3100:3100"]
+    environment:
+      NODE_ENV: production
+      DEMO_MODE: "false"
+      DATABASE_URL: postgresql://couple:${COUPLE_DB_PASSWORD}@couple-db:5432/couple
+      WX_APP_ID: ${WX_APP_ID}
+      WX_APP_SECRET: ${WX_APP_SECRET}
+    depends_on:
+      couple-db:
+        condition: service_healthy
+    restart: unless-stopped
+volumes:
+  couple-db:
