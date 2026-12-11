@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { HttpException } from '@nestjs/common';
 import { z } from 'zod';
-import type { State, User } from './model.js';
+import type { State, User, Entry } from './model.js';
 import { Database } from './database.js';
 
 const id = () => randomUUID();
@@ -129,6 +129,13 @@ export class Domain {
     return {
       ...publicUser(u),
       orders: s.orders.filter((o) => o.userId === uid),
+      entries: (s.entries || [])
+        .filter((e) => e.kind !== 'vent' || e.userId === uid)
+        .map((e) => ({
+          ...e,
+          author: s.users.find((x) => x.id === e.userId)?.name || '顾客',
+          mine: e.userId === uid,
+        })),
       events: s.events.filter((e) => e.userId === uid).slice(0, 200),
       canClaim: u.lastClaim !== day(),
     };
@@ -277,6 +284,51 @@ export class Domain {
       o.updatedAt = now();
       if (admin) log(s, '订单处理', o.id, b.action);
       return o;
+    });
+  }
+  async entry(uid: string, body: unknown) {
+    const b = z
+      .object({ kind: z.enum(['wish', 'blessing', 'vent']), text: str(300) })
+      .strict()
+      .parse(body);
+    return this.db.write((s) => {
+      const u = user(s, uid);
+      const e: Entry = {
+        id: id(),
+        kind: b.kind,
+        userId: uid,
+        text: b.text,
+        createdAt: now(),
+        resolved: false,
+        reactions: [],
+      };
+      (s.entries ||= []).unshift(e);
+      u.lastSeen = now();
+      if (b.kind !== 'vent')
+        event(s, u, b.kind === 'wish' ? '在许愿墙留下一个愿望' : '在祈福墙写下一句祝福');
+      return e;
+    });
+  }
+  async react(uid: string, entryId: string, body: unknown) {
+    const b = z
+      .object({ action: z.enum(['heart', 'resolve', 'delete']) })
+      .strict()
+      .parse(body);
+    return this.db.write((s) => {
+      user(s, uid);
+      const entries = (s.entries ||= []);
+      const e = entries.find((x) => x.id === entryId) || fail('找不到这张便笺', 404);
+      if (e.kind === 'vent' && e.userId !== uid) fail('这张便笺只有本人可见', 403);
+      if (b.action === 'delete') {
+        if (e.userId !== uid) fail('只能删除自己的便笺', 403);
+        s.entries = entries.filter((x) => x.id !== entryId);
+        return { deleted: true };
+      }
+      if (b.action === 'resolve') {
+        if (e.userId !== uid) fail('只能标记自己的愿望', 403);
+        e.resolved = true;
+      } else if (!e.reactions.includes(uid)) e.reactions.push(uid);
+      return e;
     });
   }
   async admin() {

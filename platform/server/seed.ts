@@ -83,6 +83,7 @@ export function seed(demo: boolean): State {
       active: true,
     })),
     orders: [],
+    entries: [],
     events: [],
     logs: [],
   };

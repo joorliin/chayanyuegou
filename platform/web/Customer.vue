@@ -3,10 +3,11 @@ import { computed, onMounted, onUnmounted, ref } from 'vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import { api, date, status } from './api';
 import Icon from './Icon.vue';
-import type { Product, Category, State, User, Order, Event } from '../server/model';
+import type { Product, Category, State, User, Order, Event, Entry } from '../server/model';
 
 type Profile = User & {
   orders: Order[];
+  entries: (Entry & { author: string; mine: boolean })[];
   events: Event[];
   canClaim: boolean;
 };
@@ -42,10 +43,13 @@ const checkout = ref(false),
   note = ref(''),
   requestId = ref(''),
   orderFilter = ref('all'),
-  nickname = ref('');
+  nickname = ref(''),
+  wall = ref<'wish' | 'blessing' | 'vent'>('wish'),
+  wallText = ref('');
 
 const nav = [
   { id: 'menu', name: '点单', icon: 'leaf' },
+  { id: 'wall', name: '留言墙', icon: 'flower' },
   { id: 'orders', name: '订单', icon: 'order' },
   { id: 'me', name: '我的', icon: 'user' },
 ];
@@ -70,6 +74,9 @@ const lines = computed(() =>
   Object.entries(cart.value)
     .map(([id, v]) => ({ product: catalog.value.products.find((p) => p.id === id), quantity: v }))
     .filter((l): l is { product: Product; quantity: number } => !!l.product),
+);
+const entries = computed(() =>
+  (profile.value?.entries || []).filter((e) => e.kind === wall.value),
 );
 const orders = computed(
   () => profile.value?.orders.filter((o) => orderFilter.value === 'all' || o.status === orderFilter.value) || [],
@@ -175,6 +182,27 @@ async function cancel(o: Order) {
     return;
   }
   await act(() => api(`orders/${uid.value}/${o.id}`, 'POST', { action: 'cancel' }), '订单已取消');
+}
+async function sendEntry() {
+  if (!wallText.value.trim()) return;
+  await act(async () => {
+    await api(`entries/${uid.value}`, 'POST', { kind: wall.value, text: wallText.value });
+    wallText.value = '';
+  }, wall.value === 'vent' ? '先放在这里' : '便笺已留在墙上');
+}
+async function entryAction(e: Entry, action: string) {
+  if (action === 'delete') {
+    try {
+      await ElMessageBox.confirm('删除后不可恢复。', '删除这张便笺？', {
+        confirmButtonText: '删除',
+        cancelButtonText: '返回',
+        type: 'warning',
+      });
+    } catch {
+      return;
+    }
+  }
+  await act(() => api(`entries/${uid.value}/${e.id}`, 'POST', { action }));
 }
 async function saveNickname() {
   if (!nickname.value.trim()) return;
@@ -285,6 +313,75 @@ onUnmounted(() => document.removeEventListener('visibilitychange', onVisible));
       </p>
     </main>
 
+    <main v-else-if="tab === 'wall'" class="inner-page">
+      <div class="page-heading">
+        <div>
+          <h1>留言墙</h1>
+          <p>许愿、祈福，或者把烦恼放这里。</p>
+        </div>
+      </div>
+      <div class="tabs">
+        <button :class="{ active: wall === 'wish' }" @click="wall = 'wish'">许愿墙</button>
+        <button :class="{ active: wall === 'blessing' }" @click="wall = 'blessing'">祈福墙</button>
+        <button :class="{ active: wall === 'vent' }" @click="wall = 'vent'">出气筒</button>
+      </div>
+      <section class="wall-intro">
+        <h2>{{ wall === 'wish' ? '把愿望，写给明天' : wall === 'blessing' ? '平安喜乐，都送给你' : '不开心，先放在这里' }}</h2>
+        <p>
+          {{
+            wall === 'vent'
+              ? '只对自己可见。把气放在这里，不带给别人。'
+              : wall === 'wish'
+                ? '写下想实现的小事，实现了就打个勾。'
+                : '给路过的人一句祝福。'
+          }}
+        </p>
+        <img :src="`/couple/art/${wall === 'vent' ? 'hug' : 'flower'}.svg`" alt="" />
+      </section>
+      <div v-if="!profile" class="login-panel">
+        <h2>登录后就能留言</h2>
+        <p>微信小程序内登录后可发布便笺。</p>
+        <button v-if="catalog.demo" class="primary" @click="login()">体验登录</button>
+      </div>
+      <template v-else>
+        <form class="wall-form" @submit.prevent="sendEntry">
+          <label for="wall-note">写一张便笺</label>
+          <textarea
+            id="wall-note"
+            v-model="wallText"
+            maxlength="300"
+            :placeholder="
+              wall === 'vent' ? '写下此刻想说的话…' : wall === 'wish' ? '想实现的一件小事…' : '想送出的祝福…'
+            "
+          />
+          <div class="actions">
+            <small>{{ wallText.length }} / 300</small>
+            <button class="primary" :disabled="busy || !wallText.trim()">留在墙上</button>
+          </div>
+        </form>
+        <div class="wall-grid">
+          <article v-for="e in entries" :key="e.id" class="note">
+            <header>
+              <span>{{ e.mine ? '我' : e.author }} · {{ date(e.createdAt) }}</span>
+            </header>
+            <p>{{ e.text }}</p>
+            <div class="actions">
+              <button v-if="wall !== 'vent'" :disabled="busy || e.reactions.includes(uid)" @click="entryAction(e, 'heart')">
+                ♡ {{ e.reactions.length }} 份回应
+              </button>
+              <button v-if="wall === 'wish' && e.mine" :disabled="busy || e.resolved" @click="entryAction(e, 'resolve')">
+                {{ e.resolved ? '已实现' : '标记实现' }}
+              </button>
+              <button v-if="e.mine" :disabled="busy" @click="entryAction(e, 'delete')">删除</button>
+            </div>
+          </article>
+          <div v-if="!entries.length" class="empty">
+            <h3>墙上还留着一个位置</h3>
+            <p>第一张便笺，就从今天开始。</p>
+          </div>
+        </div>
+      </template>
+    </main>
     <main v-else-if="tab === 'orders'" class="inner-page">
       <div class="page-heading">
         <div>

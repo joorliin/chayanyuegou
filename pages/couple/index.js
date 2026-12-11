@@ -25,6 +25,9 @@ Page({
     total: 0,
     quantity: 0,
     orders: [],
+    entries: [],
+    wall: "wish",
+    wallText: "",
     events: [],
     orderFilter: "all",
     nickname: "",
@@ -34,6 +37,7 @@ Page({
     detail: null,
     tabs: [
       { id: "menu", name: "点单", mark: "茶" },
+      { id: "wall", name: "留言墙", mark: "墙" },
       { id: "orders", name: "订单", mark: "单" },
       { id: "me", name: "我的", mark: "我" },
     ],
@@ -86,7 +90,7 @@ Page({
     }
   },
   derive() {
-    const { catalog, cart, category, search, profile, orderFilter } = this.data;
+    const { catalog, cart, category, search, profile, orderFilter, wall } = this.data;
     let total = 0,
       quantity = 0;
     catalog.products.forEach((p) => {
@@ -111,6 +115,14 @@ Page({
           date: date(o.createdAt),
           canCancel: ["pending", "accepted"].includes(o.status),
           shortId: o.id.slice(0, 8),
+        })),
+      entries: (profile ? profile.entries : [])
+        .filter((e) => e.kind === wall)
+        .map((e) => ({
+          ...e,
+          date: date(e.createdAt),
+          hearted: e.reactions.includes(this.uid),
+          displayName: e.mine ? "我" : e.author,
         })),
       events: (profile ? profile.events : []).map((e) => ({
         ...e,
@@ -251,6 +263,37 @@ Page({
           );
       },
     });
+  },
+  selectWall(e) {
+    this.setData({ wall: e.currentTarget.dataset.id });
+    this.derive();
+  },
+  sendEntry() {
+    if (!this.data.wallText.trim()) return;
+    this.run(
+      async () => {
+        await api(`entries/${this.uid}`, "POST", {
+          kind: this.data.wall,
+          text: this.data.wallText,
+        });
+        this.setData({ wallText: "" });
+      },
+      this.data.wall === "vent" ? "先放在这里" : "便笺已留在墙上",
+    );
+  },
+  entryAction(e) {
+    const { id, action } = e.currentTarget.dataset;
+    if (action === "delete") {
+      wx.showModal({
+        title: "删除这张便笺？",
+        success: (r) => {
+          if (r.confirm)
+            this.run(() => api(`entries/${this.uid}/${id}`, "POST", { action }));
+        },
+      });
+      return;
+    }
+    this.run(() => api(`entries/${this.uid}/${id}`, "POST", { action }));
   },
   copyId(e) {
     wx.setClipboardData({ data: e.currentTarget.dataset.id });

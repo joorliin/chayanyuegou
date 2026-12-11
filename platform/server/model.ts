@@ -48,6 +48,15 @@ export interface Order {
   updatedAt: string;
   items: OrderItem[];
 }
+export interface Entry {
+  id: string;
+  kind: 'wish' | 'blessing' | 'vent';
+  userId: string;
+  text: string;
+  createdAt: string;
+  resolved: boolean;
+  reactions: string[];
+}
 export interface Event {
   id: string;
   userId: string;
@@ -61,6 +70,7 @@ export interface State {
   categories: Category[];
   products: Product[];
   orders: Order[];
+  entries: Entry[];
   events: Event[];
   logs: { id: string; action: string; target: string; detail: string; createdAt: string }[];
   config: {

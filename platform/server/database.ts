@@ -34,7 +34,9 @@ export class Database {
     await this.queue;
     const db: Queryable = this.pool || this.embedded!;
     const result = await db.query('SELECT data FROM couple_store WHERE id = 1');
-    return (result.rows[0] as { data: State }).data;
+    const state = (result.rows[0] as { data: State }).data;
+    if (!state.entries) state.entries = [];
+    return state;
   }
   async write<T>(fn: (state: State) => T | Promise<T>): Promise<T> {
     const run = async () => {
@@ -43,6 +45,7 @@ export class Database {
         await db.query('BEGIN');
         const result = await db.query('SELECT data FROM couple_store WHERE id = 1 FOR UPDATE');
         const state = (result.rows[0] as { data: State }).data;
+        if (!state.entries) state.entries = [];
         const answer = await fn(state);
         await db.query(
           'UPDATE couple_store SET data = $1::jsonb, version = version + 1, updated_at = now() WHERE id = 1',

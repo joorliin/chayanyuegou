@@ -89,6 +89,16 @@ class Api {
   @Post('claim/:uid') claim(@Param('uid') u: string) {
     return service.claim(u);
   }
+  @Post('entries/:uid') entry(@Param('uid') u: string, @Body() b: unknown) {
+    return service.entry(u, b);
+  }
+  @Post('entries/:uid/:eid') react(
+    @Param('uid') u: string,
+    @Param('eid') e: string,
+    @Body() b: unknown,
+  ) {
+    return service.react(u, e, b);
+  }
   @Post('orders/:uid') order(@Param('uid') u: string, @Body() b: unknown) {
     return service.order(u, b);
   }
