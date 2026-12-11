@@ -1,0 +1,15 @@
+# frps · 服务器端（/opt/frp/frps.toml）
+bindPort = 7000
+
+auth.method = "token"
+auth.token = "REPLACE_WITH_LONG_RANDOM_TOKEN"
+
+# 只让 nginx 拿到 7100，不给公网直接访问
+transport.maxPoolCount = 20
+allowPorts = [
+  { start = 7100, end = 7100 }
+]
+
+log.to = "/opt/frp/frps.log"
+log.level = "info"
+log.maxDays = 7

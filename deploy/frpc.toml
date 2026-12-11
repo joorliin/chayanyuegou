@@ -1,0 +1,18 @@
+# frpc · 本地（D:\Test\CHADOG\deploy\frpc.toml）
+# 本地 3100 → 服务器 127.0.0.1:7100 → nginx 443
+serverAddr = "SERVER_IP"
+serverPort = 7000
+
+auth.method = "token"
+auth.token = "REPLACE_WITH_LONG_RANDOM_TOKEN"
+
+[[proxies]]
+name = "couple-http"
+type = "tcp"
+localIP = "127.0.0.1"
+localPort = 3100
+remotePort = 7100
+
+log.to = "frpc.log"
+log.level = "info"
+log.maxDays = 3
