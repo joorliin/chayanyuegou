@@ -3,10 +3,6 @@
   "packOptions": {
     "ignore": [
       {
-        "value": "cloudfunctions",
-        "type": "folder"
-      },
-      {
         "value": "platform",
         "type": "folder"
       },
