@@ -66,7 +66,6 @@ Page({
     customOpen: false,
     custom: null,
     customToppings: [],
-    toppingView: [],
     customExtra: 0,
     customUnit: 0,
     // 开发者工具旧版本不支持 input type="nickname"，会报属性类型非法
@@ -150,8 +149,6 @@ Page({
   },
   derive() {
     const { catalog, cart, category, search, profile, orderFilter, wall } = this.data;
-    const toppingMap = {};
-    (catalog.toppings || []).forEach((t) => (toppingMap[t.id] = t));
     const productMap = {};
     (catalog.products || []).forEach((p) => (productMap[p.id] = p));
     const categoryMap = {};
@@ -168,7 +165,7 @@ Page({
         const size = sizeOf(product, line.size);
         const milk = ((brand.milks || []).find((m) => m.id === line.milkId)) || null;
         const toppings = (line.toppingIds || [])
-          .map((id) => toppingMap[id])
+          .map((id) => (brand.toppings || []).find((t) => t.id === id))
           .filter(Boolean)
           .map((t) => ({ id: t.id, name: t.name, price: t.price }));
         const extra = toppings.reduce((n, t) => n + t.price, 0);
@@ -342,7 +339,19 @@ Page({
     const brand = (this.data.catalog.categories || []).find(
       (c) => c.id === product.categoryId,
     ) || {};
-    const milks = (brand.milks || []).filter((m) => m.active !== false);
+    // 奶类 / 小料都是品牌配置 + 单品勾选，两个条件都满足才出现
+    const milks = (brand.milks || []).filter(
+      (m) =>
+        m.active !== false &&
+        (!Array.isArray(product.milkIds) || product.milkIds.includes(m.id)),
+    );
+    const toppings = (brand.toppings || [])
+      .filter(
+        (t) =>
+          t.active !== false &&
+          (!Array.isArray(product.toppingIds) || product.toppingIds.includes(t.id)),
+      )
+      .map((t) => ({ ...t, on: false }));
     const custom = {
       product,
       brandName: brand.name || "",
@@ -350,6 +359,7 @@ Page({
       size: "medium",
       milks,
       milkId: milks.length ? milks[0].id : "",
+      toppings,
       iced,
       ice: iced ? iceOptions[0] : "",
       sugar: iced ? sugarOptions[0] : "",
@@ -360,19 +370,19 @@ Page({
       customOpen: true,
       custom,
       customToppings: [],
-      toppingView: (this.data.catalog.toppings || []).map((t) => ({ ...t, on: false })),
       cartOpen: false,
     });
     this.syncCustom();
   },
   syncCustom() {
-    const { custom, customToppings, catalog } = this.data;
+    const { custom, customToppings } = this.data;
     if (!custom) return;
-    const map = {};
-    (catalog.toppings || []).forEach((t) => (map[t.id] = t));
     const size = custom.sizes.find((s) => s.id === custom.size) || custom.sizes[0];
     const milk = custom.milks.find((m) => m.id === custom.milkId) || null;
-    const extra = customToppings.reduce((n, id) => n + ((map[id] && map[id].price) || 0), 0);
+    const extra = customToppings.reduce((n, id) => {
+      const t = (custom.toppings || []).find((x) => x.id === id);
+      return n + (t ? Number(t.price) || 0 : 0);
+    }, 0);
     this.setData({
       customExtra: extra,
       customUnit: size.price + (milk ? milk.price : 0) + extra,
@@ -406,7 +416,7 @@ Page({
     }
     this.setData({
       customToppings: list,
-      toppingView: this.data.toppingView.map((t) =>
+      "custom.toppings": (this.data.custom.toppings || []).map((t) =>
         t.id === id ? { ...t, on: !t.on } : t,
       ),
     });
@@ -428,7 +438,7 @@ Page({
     this.setData({ "custom.quantity": next });
   },
   closeCustom() {
-    this.setData({ customOpen: false, custom: null, customToppings: [], toppingView: [] });
+    this.setData({ customOpen: false, custom: null, customToppings: [] });
   },
   noop() {},
   confirmCustom() {

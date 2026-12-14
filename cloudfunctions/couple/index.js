@@ -23,6 +23,25 @@ const DEFAULT_TOPPINGS = () => [
   { id: 'cheese', name: '芝士奶盖', price: 5, sort: 5, active: true },
   { id: 'osmanthus', name: '桂花冻', price: 3, sort: 6, active: true },
 ];
+// 不同业态的默认小料，品牌建好后可在后台改
+const TEA_TOPPINGS = [
+  ['忌廉顶', 4],
+  ['碧根果碎', 2],
+  ['蔓越莓干', 2],
+  ['黑糖珍珠', 3],
+  ['芝士奶盖', 5],
+  ['桂花冻', 3],
+];
+const COFFEE_TOPPINGS = [
+  ['加浓缩', 5],
+  ['香草糖浆', 3],
+  ['焦糖酱', 3],
+  ['榛果糖浆', 3],
+  ['奶油顶', 4],
+  ['肉桂粉', 1],
+];
+// 不含奶的咖啡单品
+const MILKLESS = /美式|冷萃|冰摇|浓缩|柠檬茶|纯茶|纯绿妍/;
 
 function fail(message, code = 'BAD_REQUEST') {
   const error = new Error(message);
@@ -36,6 +55,20 @@ function buildMenu() {
   const products = [];
   MENU.brands.forEach((brand, bi) => {
     const coffee = brand.group === 'coffee';
+    const milks = (brand.milks || []).map((m, mi) => ({
+      id: `${brand.id}-milk-${mi + 1}`,
+      name: String(m[0]),
+      price: Number(m[1]) || 0,
+      sort: mi + 1,
+      active: true,
+    }));
+    const toppings = (coffee ? COFFEE_TOPPINGS : TEA_TOPPINGS).map((t, ti) => ({
+      id: `${brand.id}-top-${ti + 1}`,
+      name: String(t[0]),
+      price: Number(t[1]) || 0,
+      sort: ti + 1,
+      active: true,
+    }));
     categories.push({
       id: brand.id,
       name: brand.name,
@@ -43,20 +76,17 @@ function buildMenu() {
       group: coffee ? 'coffee' : 'tea',
       sort: bi + 1,
       active: true,
-      milks: (brand.milks || []).map((m, mi) => ({
-        id: `${brand.id}-milk-${mi + 1}`,
-        name: String(m[0]),
-        price: Number(m[1]) || 0,
-        sort: mi + 1,
-        active: true,
-      })),
+      milks,
+      toppings,
     });
     (brand.drinks || []).forEach((d, di) => {
       const price = Number(d[1]) || 0;
+      const name = String(d[0]);
+      const withMilk = coffee && !MILKLESS.test(name);
       products.push({
         id: `${brand.id}-${di + 1}`,
         categoryId: brand.id,
-        name: String(d[0]),
+        name,
         subtitle: String(d[2] || ''),
         description: `${brand.name} · ${d[2] || '招牌'}`,
         price,
@@ -69,6 +99,8 @@ function buildMenu() {
         sort: di + 1,
         active: true,
         iced: !(brand.id === 'house' && di >= 10),
+        milkIds: withMilk ? milks.map((m) => m.id) : [],
+        toppingIds: toppings.map((t) => t.id),
       });
     });
   });
@@ -268,18 +300,26 @@ async function order(uid, body) {
       let size = { id: 'medium', name: '中杯', price: product.price };
       if (i.size === 'venti' && ventiPrice > 0) size = { id: 'venti', name: '超大杯', price: ventiPrice };
       else if (i.size === 'large') size = { id: 'large', name: '大杯', price: largePrice };
-      // 奶类：只有配了奶单的品牌（咖啡）才有
-      const category = state.categories.find((c) => c.id === product.categoryId);
-      const milks = ((category && category.milks) || []).filter((m) => m.active !== false);
+      // 奶类：品牌配了奶单、且这个单品勾选了才出现
+      const category = state.categories.find((c) => c.id === product.categoryId) || {};
+      const milkPool = (category.milks || []).filter((m) => m.active !== false);
+      const milks = Array.isArray(product.milkIds)
+        ? milkPool.filter((m) => product.milkIds.includes(m.id))
+        : milkPool;
       const milk = milks.length ? milks.find((m) => m.id === i.milkId) || milks[0] : null;
       const milkName = milk ? milk.name : '';
       const milkPrice = milk ? Number(milk.price) || 0 : 0;
       const iced = product.iced !== false;
       const ice = iced ? String(i.ice || '').slice(0, 8) : '';
       const sugar = iced ? String(i.sugar || '').slice(0, 8) : '';
+      // 小料：同样按品牌配置 + 单品勾选过滤
+      const toppingPool = (category.toppings || []).filter((t) => t.active !== false);
+      const allowedToppings = Array.isArray(product.toppingIds)
+        ? toppingPool.filter((t) => product.toppingIds.includes(t.id))
+        : toppingPool;
       const toppingIds = Array.from(new Set((i.toppingIds || []).slice(0, 8).map(String)));
       const toppings = toppingIds
-        .map((id) => state.toppings.find((t) => t.id === id && t.active))
+        .map((id) => allowedToppings.find((t) => t.id === id))
         .filter(Boolean)
         .map((t) => ({ id: t.id, name: t.name, price: Number(t.price) || 0 }));
       const extra = toppings.reduce((n, t) => n + t.price, 0);
@@ -443,8 +483,21 @@ async function admin(key) {
   };
 }
 
-async function save_(kind, entityId, body) {
-  return mutate((state) => {
+// 奶类 / 小料这类可选项：有传就整体替换，没传就保留原样
+function optionList(list, prefix, fallback) {
+  if (!Array.isArray(list)) return fallback || [];
+  return list
+    .map((m, i) => ({
+      id: (m && m.id) || `${prefix}-${i + 1}`,
+      name: String((m && m.name) || '').slice(0, 12),
+      price: Math.max(0, Number(m && m.price) || 0),
+      sort: i + 1,
+      active: m && m.active === false ? false : true,
+    }))
+    .filter((m) => m.name);
+}
+
+async function save_(kind, entityId, body) {  return mutate((state) => {
     const removing = body && body.action === 'delete';
     if (kind === 'categories') {
       const old = state.categories.find((c) => c.id === entityId);
@@ -455,24 +508,16 @@ async function save_(kind, entityId, body) {
         state.categories = state.categories.filter((c) => c.id !== entityId);
         return { deleted: true };
       }
+      const baseId = old ? old.id : newId();
       const value = {
-        id: old ? old.id : newId(),
+        id: baseId,
         name: String(body.name || '').slice(0, 12),
         subtitle: String(body.subtitle || '').slice(0, 40),
         group: body.group === 'coffee' ? 'coffee' : 'tea',
         sort: Number(body.sort) || 0,
         active: body.active === undefined ? true : !!body.active,
-        milks: Array.isArray(body.milks)
-          ? body.milks
-              .map((m, i) => ({
-                id: m.id || `${old ? old.id : newId()}-milk-${i + 1}`,
-                name: String((m && m.name) || '').slice(0, 12),
-                price: Math.max(0, Number(m && m.price) || 0),
-                sort: i + 1,
-                active: m && m.active === false ? false : true,
-              }))
-              .filter((m) => m.name)
-          : (old && old.milks) || [],
+        milks: optionList(body.milks, `${baseId}-milk`, old && old.milks),
+        toppings: optionList(body.toppings, `${baseId}-top`, old && old.toppings),
       };
       if (!value.name) fail('请填写分类名称');
       if (old) Object.assign(old, value);
@@ -503,6 +548,12 @@ async function save_(kind, entityId, body) {
         sort: Number(body.sort) || 0,
         active: body.active === undefined ? true : !!body.active,
         iced: body.iced === undefined ? body.categoryId !== 'snack' : !!body.iced,
+        milkIds: Array.isArray(body.milkIds)
+          ? body.milkIds.map(String).slice(0, 20)
+          : (old && old.milkIds) || [],
+        toppingIds: Array.isArray(body.toppingIds)
+          ? body.toppingIds.map(String).slice(0, 20)
+          : (old && old.toppingIds) || [],
         art: body.art || 'tea',
         tag: String(body.tag || '').slice(0, 16),
       };

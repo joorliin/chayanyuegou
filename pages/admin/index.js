@@ -64,6 +64,9 @@ Page({
     groups: GROUPS,
     groupIndex: 1,
     milkText: "",
+    toppingText: "",
+    formMilks: [],
+    formToppings: [],
     settings: { name: "", announcement: "", dailyCoins: 0, initialCoins: 0, maintenance: false, ice: "", sugar: "", adminKey: "" },
   },
   onLoad() {
@@ -125,13 +128,17 @@ Page({
       .sort((a, b) => (a.sort || 0) - (b.sort || 0))
       .map((p) => {
         const brand = categories.find((c) => c.id === p.categoryId) || {};
-        const coffee = brand.group === "coffee";
+        const sizeText = `中/大${Number(p.priceVenti) > 0 ? "/超大" : ""}杯`;
+        const milkCount = Array.isArray(p.milkIds)
+          ? p.milkIds.length
+          : (brand.milks || []).length;
+        const topCount = Array.isArray(p.toppingIds)
+          ? p.toppingIds.length
+          : (brand.toppings || []).length;
         return {
           ...p,
           categoryName: brand.name || "未分类",
-          specText: coffee
-            ? `中/大${Number(p.priceVenti) > 0 ? "/超大" : ""}杯 · 奶类 ${(brand.milks || []).length} 种`
-            : "中/大杯",
+          specText: `${sizeText} · 奶类 ${milkCount} · 小料 ${topCount}`,
         };
       });
     const toppings = (data.toppings || [])
@@ -238,6 +245,7 @@ Page({
     const id = e.currentTarget.dataset.id;
     const old = id ? this.data.products.find((p) => p.id === id) : null;
     const categories = this.data.categories;
+    const cat0 = categories[0] || {};
     let form;
     if (old) {
       form = {
@@ -246,24 +254,25 @@ Page({
         priceVenti: Number(old.priceVenti) || 0,
       };
     } else {
-      const cat = categories[0] || {};
       const base = 15;
       form = {
         id: "",
-        categoryId: cat.id || "",
+        categoryId: cat0.id || "",
         name: "",
         subtitle: "",
         description: "",
         price: base,
         priceLarge: base + 4,
-        priceVenti: cat.group === "coffee" ? base + 7 : 0,
+        priceVenti: cat0.group === "coffee" ? base + 7 : 0,
         stock: 99,
         limit: 5,
         tag: "",
         sort: this.data.products.length + 1,
-        art: cat.art || "tea",
+        art: "tea",
         iced: true,
         active: true,
+        milkIds: (cat0.milks || []).map((m) => m.id),
+        toppingIds: (cat0.toppings || []).map((t) => t.id),
       };
     }
     this.setData({
@@ -274,6 +283,57 @@ Page({
       artIndex: Math.max(0, ARTS.findIndex((a) => a.id === form.art)),
       catIndex: Math.max(0, categories.findIndex((c) => c.id === form.categoryId)),
     });
+    this.refreshOptions(form);
+  },
+  // 按当前商品的品牌，列出可勾选的奶类 / 小料
+  refreshOptions(form) {
+    const brand = this.data.categories.find((c) => c.id === form.categoryId) || {};
+    const milkIds = Array.isArray(form.milkIds) ? form.milkIds : [];
+    const toppingIds = Array.isArray(form.toppingIds) ? form.toppingIds : [];
+    this.setData({
+      formMilks: (brand.milks || [])
+        .filter((m) => m.active !== false)
+        .map((m) => ({ ...m, on: milkIds.includes(m.id) })),
+      formToppings: (brand.toppings || [])
+        .filter((t) => t.active !== false)
+        .map((t) => ({ ...t, on: toppingIds.includes(t.id) })),
+    });
+  },
+  toggleFormMilk(e) {
+    const id = e.currentTarget.dataset.id;
+    const list = this.data.formMilks.map((m) =>
+      m.id === id ? { ...m, on: !m.on } : m,
+    );
+    this.setData({
+      formMilks: list,
+      "form.milkIds": list.filter((m) => m.on).map((m) => m.id),
+    });
+  },
+  toggleFormTopping(e) {
+    const id = e.currentTarget.dataset.id;
+    const list = this.data.formToppings.map((t) =>
+      t.id === id ? { ...t, on: !t.on } : t,
+    );
+    this.setData({
+      formToppings: list,
+      "form.toppingIds": list.filter((t) => t.on).map((t) => t.id),
+    });
+  },
+  bulkMilk(e) {
+    const all = e.currentTarget.dataset.mode === "all";
+    const list = this.data.formMilks.map((m) => ({ ...m, on: all }));
+    this.setData({
+      formMilks: list,
+      "form.milkIds": all ? list.map((m) => m.id) : [],
+    });
+  },
+  bulkTopping(e) {
+    const all = e.currentTarget.dataset.mode === "all";
+    const list = this.data.formToppings.map((t) => ({ ...t, on: all }));
+    this.setData({
+      formToppings: list,
+      "form.toppingIds": all ? list.map((t) => t.id) : [],
+    });
   },
   openCategory(e) {
     const id = e.currentTarget.dataset.id;
@@ -281,9 +341,12 @@ Page({
     const form = old
       ? { ...old }
       : { id: "", name: "", subtitle: "", group: "tea", sort: this.data.categories.length + 1, active: true, milks: [] };
-    const milkText = (form.milks || [])
-      .map((m) => (Number(m.price) ? `${m.name},${m.price}` : m.name))
-      .join("\n");
+    const fmt = (list) =>
+      (list || [])
+        .map((m) => (Number(m.price) ? `${m.name},${m.price}` : m.name))
+        .join("\n");
+    const milkText = fmt(form.milks);
+    const toppingText = fmt(form.toppings);
     this.setData({
       formOpen: true,
       formType: "categories",
@@ -291,6 +354,7 @@ Page({
       form,
       groupIndex: Math.max(0, GROUPS.findIndex((g) => g.id === form.group)),
       milkText,
+      toppingText,
     });
   },
   openTopping(e) {
@@ -315,8 +379,30 @@ Page({
   },
   pickCategory(e) {
     const cat = this.data.categories[Number(e.detail.value)];
-    if (cat)
-      this.setData({ catIndex: Number(e.detail.value), "form.categoryId": cat.id });
+    if (!cat) return;
+    this.setData({ catIndex: Number(e.detail.value), "form.categoryId": cat.id });
+    // 换品牌后，可选项按新品牌重算；已勾选且新品牌也有的保留
+    const keptMilks = (this.data.form.milkIds || []).filter((id) =>
+      (cat.milks || []).some((m) => m.id === id),
+    );
+    const keptToppings = (this.data.form.toppingIds || []).filter((id) =>
+      (cat.toppings || []).some((t) => t.id === id),
+    );
+    this.setData({
+      "form.milkIds": keptMilks.length
+        ? keptMilks
+        : (cat.milks || []).map((m) => m.id),
+      "form.toppingIds": keptToppings.length
+        ? keptToppings
+        : (cat.toppings || []).map((t) => t.id),
+    });
+    this.refreshOptions({
+      categoryId: cat.id,
+      milkIds: keptMilks.length ? keptMilks : (cat.milks || []).map((m) => m.id),
+      toppingIds: keptToppings.length
+        ? keptToppings
+        : (cat.toppings || []).map((t) => t.id),
+    });
   },
   pickGroup(e) {
     const group = GROUPS[Number(e.detail.value)];
@@ -324,6 +410,26 @@ Page({
   },
   milkInput(e) {
     this.setData({ milkText: e.detail.value });
+  },
+  toppingInput(e) {
+    this.setData({ toppingText: e.detail.value });
+  },
+  // "名称,加价" 一行一个 → 选项数组（同名保留原 id）
+  parseOptions(text, oldList, prefix) {
+    return String(text || "")
+      .split(/\n+/)
+      .map((line) => line.trim())
+      .filter(Boolean)
+      .slice(0, 12)
+      .map((line, i) => {
+        const [name, price] = line.split(/[,，\s]+/);
+        const prev = (oldList || []).find((m) => m.name === name);
+        return {
+          id: prev ? prev.id : `${prefix}-${i + 1}`,
+          name,
+          price: Math.max(0, Number(price) || 0),
+        };
+      });
   },
   saveForm() {
     const { formType, form } = this.data;
@@ -339,20 +445,13 @@ Page({
     const body = { ...form, adminKey: this.data.adminKey };
     if (formType === "categories") {
       const old = this.data.categories.find((c) => c.id === form.id);
-      body.milks = this.data.milkText
-        .split(/\n+/)
-        .map((line) => line.trim())
-        .filter(Boolean)
-        .slice(0, 12)
-        .map((line, i) => {
-          const [name, price] = line.split(/[,，\s]+/);
-          const prev = old && (old.milks || []).find((m) => m.name === name);
-          return {
-            id: prev ? prev.id : `${form.id || "new"}-milk-${i + 1}`,
-            name,
-            price: Math.max(0, Number(price) || 0),
-          };
-        });
+      const base = form.id || "new";
+      body.milks = this.parseOptions(this.data.milkText, old && old.milks, `${base}-milk`);
+      body.toppings = this.parseOptions(
+        this.data.toppingText,
+        old && old.toppings,
+        `${base}-top`,
+      );
     }
     this.setData({ loading: true });
     api(`admin/${formType}/${form.id || "new"}`, "POST", body)

@@ -273,13 +273,13 @@
           </view>
         </block>
 
-        <view wx:if="{{toppingView.length}}" class="option-block">
+        <view wx:if="{{custom.toppings.length}}" class="option-block">
           <view class="option-title">小料<text>可多选，最多 4 种</text></view>
           <view class="chips">
-            <view wx:for="{{toppingView}}" wx:key="id" class="chip chip-price {{item.on ? 'on' : ''}}" data-id="{{item.id}}" bindtap="toggleTopping">{{item.name}} <text>+{{item.price}}</text></view>
+            <view wx:for="{{custom.toppings}}" wx:key="id" class="chip chip-price {{item.on ? 'on' : ''}}" data-id="{{item.id}}" bindtap="toggleTopping">{{item.name}} <text>+{{item.price}}</text></view>
           </view>
         </view>
-        <view wx:else class="muted">门店暂时没有可选小料。</view>
+        <view wx:else class="muted">这一杯没有可选小料。</view>
       </scroll-view>
 
       <view class="sheet-foot">

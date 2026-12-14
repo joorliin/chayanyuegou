@@ -56,6 +56,14 @@ button[disabled]{opacity:.45;color:inherit}
 .brand-head .brand-name{font-family:"Songti SC","STSong",serif;font-size:28rpx;letter-spacing:2rpx}
 .brand-head .brand-count{font-size:18rpx;color:#A9967C}
 .milk-area{height:220rpx}
+.hint{margin-left:12rpx;font-size:18rpx;color:#A9967C}
+.chips{display:flex;flex-wrap:wrap;margin-top:6rpx}
+.chip{margin:0 12rpx 12rpx 0;padding:10rpx 20rpx;font-size:21rpx;background:#F1E7D6;color:#6B5844;border:1rpx solid transparent;border-radius:8rpx}
+.chip.on{background:#FBEDE7;color:#B2262D;border-color:#B2262D}
+.chip text{font-size:18rpx;opacity:.85}
+.chip-actions{display:flex;justify-content:flex-end;font-size:19rpx;color:#B2262D;padding-bottom:6rpx}
+.chip-actions text{margin-left:28rpx}
+.hint-line{font-size:19rpx;color:#A9967C;line-height:1.7;margin:18rpx 0 4rpx;padding:16rpx 18rpx;background:#F5EBD9;border-radius:10rpx}
 .admin-bar{display:flex;align-items:center;justify-content:space-between;margin-bottom:16rpx;font-size:20rpx;color:#8B7A64}
 .admin-bar.sub{margin-top:34rpx;padding-top:22rpx;border-top:1rpx dashed rgba(150,116,80,.3);font-family:"Songti SC","STSong",serif;font-size:26rpx;color:#2C2622}
 .admin-add{background:#B2262D;color:#FFF6E8;font-size:21rpx;padding:10rpx 24rpx;border-radius:30rpx}

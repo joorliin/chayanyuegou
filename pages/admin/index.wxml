@@ -97,22 +97,7 @@
           <view class="mini danger" data-kind="categories" data-id="{{item.id}}" data-name="{{item.name}}" bindtap="removeEntity">删除</view>
         </view>
       </view>
-
-      <view class="admin-bar sub">
-        <text>小料 · {{toppings.length}} 种 · 点单时按加价累加</text>
-        <view class="admin-add" bindtap="openTopping">＋ 新增</view>
-      </view>
-      <view wx:for="{{toppings}}" wx:key="id" class="row slim">
-        <view class="row-main">
-          <view class="row-name">{{item.name}}<text class="state {{item.active ? '' : 'off'}}">{{item.active ? '启用' : '停用'}}</text></view>
-          <view class="row-meta">加价 +{{item.price}} 积分 · 排序 {{item.sort}}</view>
-        </view>
-        <view class="row-actions">
-          <view class="mini" data-id="{{item.id}}" bindtap="openTopping">编辑</view>
-          <view class="mini danger" data-kind="toppings" data-id="{{item.id}}" data-name="{{item.name}}" bindtap="removeEntity">删除</view>
-        </view>
-      </view>
-      <view wx:if="{{!toppings.length}}" class="empty">还没有小料，先新增一个。</view>
+      <view class="hint-line">小料和奶类都按品牌配置，在「品牌分类 → 编辑」里改；单品里再勾选这一杯用哪些。</view>
     </block>
 
     <!-- ===== 留言 ===== -->
@@ -181,13 +166,29 @@
             </picker>
           </view>
           <view class="field"><text>可选冰度糖度</text><switch checked="{{form.iced}}" color="#B2262D" data-field="iced" bindchange="onSwitch"/></view>
+          <view class="field col">
+            <text>可选奶类<text class="hint">勾上这个单品才出现</text></text>
+            <view wx:if="{{formMilks.length}}" class="chips">
+              <view wx:for="{{formMilks}}" wx:key="id" class="chip {{item.on ? 'on' : ''}}" data-id="{{item.id}}" bindtap="toggleFormMilk">{{item.name}}<text wx:if="{{item.price}}"> +{{item.price}}</text></view>
+            </view>
+            <view wx:else class="muted">这个品牌还没配奶类，去下面品牌里加</view>
+            <view wx:if="{{formMilks.length}}" class="chip-actions">
+              <text data-mode="all" bindtap="bulkMilk">全选</text>
+              <text data-mode="none" bindtap="bulkMilk">清空</text>
+            </view>
+          </view>
+          <view class="field col">
+            <text>可选小料<text class="hint">勾上这个单品才出现</text></text>
+            <view wx:if="{{formToppings.length}}" class="chips">
+              <view wx:for="{{formToppings}}" wx:key="id" class="chip {{item.on ? 'on' : ''}}" data-id="{{item.id}}" bindtap="toggleFormTopping">{{item.name}}<text wx:if="{{item.price}}"> +{{item.price}}</text></view>
+            </view>
+            <view wx:else class="muted">这个品牌还没配小料，去下面品牌里加</view>
+            <view wx:if="{{formToppings.length}}" class="chip-actions">
+              <text data-mode="all" bindtap="bulkTopping">全选</text>
+              <text data-mode="none" bindtap="bulkTopping">清空</text>
+            </view>
+          </view>
           <view class="field"><text>上架</text><switch checked="{{form.active}}" color="#B2262D" data-field="active" bindchange="onSwitch"/></view>
-        </block>
-
-        <block wx:elif="{{formType === 'toppings'}}">
-          <view class="field"><text>加价（积分）</text><input type="number" value="{{form.price}}" data-field="price" bindinput="onField"/></view>
-          <view class="field"><text>排序</text><input type="number" value="{{form.sort}}" data-field="sort" bindinput="onField"/></view>
-          <view class="field"><text>启用</text><switch checked="{{form.active}}" color="#B2262D" data-field="active" bindchange="onSwitch"/></view>
         </block>
 
         <block wx:else>
@@ -201,6 +202,10 @@
           <view class="field col">
             <text>奶类选项（一行一个，名称,加价）</text>
             <textarea class="form-textarea milk-area" value="{{milkText}}" bindinput="milkInput" maxlength="600" placeholder="一行一个，如 全脂牛奶,0；加价写 燕麦奶,3"></textarea>
+          </view>
+          <view class="field col">
+            <text>小料选项（一行一个，名称,加价）</text>
+            <textarea class="form-textarea milk-area" value="{{toppingText}}" bindinput="toppingInput" maxlength="600" placeholder="一行一个，如 黑糖珍珠,3；珍珠,0"></textarea>
           </view>
           <view class="field"><text>排序</text><input type="number" value="{{form.sort}}" data-field="sort" bindinput="onField"/></view>
           <view class="field"><text>显示</text><switch checked="{{form.active}}" color="#B2262D" data-field="active" bindchange="onSwitch"/></view>

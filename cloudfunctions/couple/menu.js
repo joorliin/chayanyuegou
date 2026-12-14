@@ -1,7 +1,7 @@
 // 品牌菜单：group=coffee 的会有超大杯与奶类选项，tea 只有中杯/大杯
 // drinks: [名称, 中杯价, 副标题]
 module.exports = {
-  version: 2,
+  version: 3,
   brands: [
     {
       id: 'house',
