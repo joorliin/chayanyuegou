@@ -150,7 +150,7 @@ app.use((req: express.Request, res: express.Response, next: express.NextFunction
   else next();
 });
 await app.listen(Number(process.env.PORT) || 3100, '0.0.0.0');
-console.log(`茶颜小馆：http://localhost:${process.env.PORT || 3100}/couple/ · 后台 /couple/admin/`);
+console.log(`茶颜悦狗：http://localhost:${process.env.PORT || 3100}/couple/ · 后台 /couple/admin/`);
 for (const signal of ['SIGINT', 'SIGTERM'])
   process.on(signal, async () => {
     await app.close();

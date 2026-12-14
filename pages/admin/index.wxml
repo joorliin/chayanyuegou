@@ -1,7 +1,7 @@
 <view class="admin-screen">
   <block wx:if="{{!authed}}">
     <view class="login-head">
-      <view class="seal-mark">茶</view>
+      <view class="seal-mark">悦<text>狗</text></view>
       <view class="login-title">门店管理</view>
       <view class="login-sub">接单、改菜单、看留言</view>
     </view>
@@ -15,7 +15,7 @@
   <block wx:else>
     <view class="admin-top">
       <view class="admin-title">门店管理</view>
-      <view class="admin-sub">茶颜小馆 · 后台 · 下拉刷新</view>
+      <view class="admin-sub">茶颜悦狗 · 后台 · 下拉刷新</view>
     </view>
 
     <view class="admin-tabs">
@@ -130,7 +130,7 @@
     <!-- ===== 设置 ===== -->
     <block wx:else>
       <view class="setting-card">
-        <view class="field"><text>门店名称</text><input value="{{settings.name}}" data-field="name" bindinput="onSetting" placeholder="茶颜小馆"/></view>
+        <view class="field"><text>门店名称</text><input value="{{settings.name}}" data-field="name" bindinput="onSetting" placeholder="茶颜悦狗"/></view>
         <view class="field"><text>首页公告</text><input value="{{settings.announcement}}" data-field="announcement" bindinput="onSetting" placeholder="今日现煮，一杯一杯认真做。"/></view>
         <view class="field"><text>每日签到积分</text><input type="number" value="{{settings.dailyCoins}}" data-field="dailyCoins" bindinput="onSetting"/></view>
         <view class="field"><text>新用户初始积分</text><input type="number" value="{{settings.initialCoins}}" data-field="initialCoins" bindinput="onSetting"/></view>

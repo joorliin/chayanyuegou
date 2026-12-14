@@ -3,7 +3,7 @@ export function seed(demo: boolean): State {
   const now = new Date().toISOString();
   return {
     config: {
-      name: '茶颜小馆',
+      name: '茶颜悦狗',
       announcement: '今日现煮，一杯一杯认真做。',
       dailyCoins: 20,
       initialCoins: 200,

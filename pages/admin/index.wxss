@@ -14,7 +14,8 @@ button[disabled]{opacity:.45;color:inherit}
 
 /* 登录 */
 .login-head{padding:90rpx 0 40rpx;text-align:center}
-.seal-mark{width:96rpx;height:96rpx;margin:0 auto 26rpx;border:3rpx solid #B2262D;border-radius:10rpx;color:#B2262D;font-family:"Songti SC","STSong",serif;font-size:52rpx;line-height:90rpx;text-align:center;transform:rotate(-3deg);background:#FFFDF8}
+.seal-mark{width:96rpx;height:96rpx;margin:0 auto 26rpx;border:3rpx solid #B2262D;border-radius:10rpx;color:#B2262D;font-family:"Songti SC","STSong",serif;font-size:34rpx;line-height:38rpx;text-align:center;padding-top:8rpx;transform:rotate(-3deg);background:#FFFDF8}
+.seal-mark text{display:block;font-size:34rpx;line-height:38rpx;letter-spacing:0}
 .login-title{font-family:"Songti SC","STSong",serif;font-size:52rpx;letter-spacing:8rpx}
 .login-sub{font-size:21rpx;color:#A9967C;margin-top:12rpx;letter-spacing:2rpx}
 .admin-login{background:#FFFDF8;border:1rpx solid rgba(150,116,80,.18);border-radius:18rpx;padding:12rpx 26rpx 26rpx}

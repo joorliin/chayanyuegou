@@ -1,7 +1,7 @@
 {
   "name": "couple",
   "version": "1.0.0",
-  "description": "茶颜小馆 云函数",
+  "description": "茶颜悦狗 云函数",
   "main": "index.js",
   "dependencies": {
     "wx-server-sdk": "~2.6.3"

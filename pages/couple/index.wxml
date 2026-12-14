@@ -1,10 +1,10 @@
 <view class="screen">
   <view class="topbar">
     <view class="brand">
-      <view class="seal-mark">茶<text>馆</text></view>
+      <view class="seal-mark">悦<text>狗</text></view>
       <view class="brand-text">
-        <view class="brand-name">茶颜小馆</view>
-        <text class="brand-sub">CHAYAN XIAOGUAN · 现点现做</text>
+        <view class="brand-name">茶颜悦狗</view>
+        <text class="brand-sub">CHAYAN YUEGOU · 现点现做</text>
       </view>
     </view>
     <view class="account" data-tab="me" bindtap="switchTab">{{profile ? profile.name : '登录'}} ›</view>

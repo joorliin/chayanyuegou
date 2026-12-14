@@ -33,7 +33,7 @@ function seed() {
   const at = now();
   return {
     config: {
-      name: '茶颜小馆',
+      name: '茶颜悦狗',
       announcement: '今日现煮，一杯一杯认真做。',
       dailyCoins: 20,
       initialCoins: 200,
@@ -97,6 +97,8 @@ async function load() {
     state.products.forEach((p) => {
       if (p.iced === undefined) p.iced = p.categoryId !== 'snack';
     });
+    // 旧状态里的门店名统一改成现在的品牌名
+    if (state.config.name === '茶颜小馆') state.config.name = '茶颜悦狗';
     return state;
   } catch (error) {
     if (

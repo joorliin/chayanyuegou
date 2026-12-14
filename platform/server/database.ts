@@ -28,6 +28,10 @@ export class Database {
       'INSERT INTO couple_store(id, data) VALUES (1, $1::jsonb) ON CONFLICT (id) DO NOTHING',
       [JSON.stringify(seed(options.demo))],
     );
+    // 品牌改名，老库里的门店名跟着换
+    await db.query(
+      `UPDATE couple_store SET data = jsonb_set(data, '{config,name}', '"茶颜悦狗"') WHERE id = 1 AND data->'config'->>'name' = '茶颜小馆'`,
+    );
     return this;
   }
   async read(): Promise<State> {

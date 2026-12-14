@@ -109,7 +109,7 @@ onMounted(load);
     <aside class="admin-sidebar">
       <a href="/couple/" class="brand"
         ><span class="brand-mark">茶<small>馆</small></span
-        ><span>茶颜小馆<small>门店管理</small></span></a
+        ><span>茶颜悦狗<small>门店管理</small></span></a
       >
       <nav aria-label="后台导航">
         <button

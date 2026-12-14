@@ -8,7 +8,7 @@ const emptyCatalog = {
   ice: ["标准冰", "少冰", "去冰", "热"],
   sugar: ["标准糖", "少糖", "半糖", "微糖", "无糖"],
   config: {
-    name: "茶颜小馆",
+    name: "茶颜悦狗",
     announcement: "今日现煮，一杯一杯认真做。",
     dailyCoins: 20,
   },
