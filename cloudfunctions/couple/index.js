@@ -1,0 +1,468 @@
+const cloud = require('wx-server-sdk');
+const { randomUUID } = require('crypto');
+
+cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV });
+const db = cloud.database();
+
+const COLLECTION = 'store';
+const DOC_ID = 'state';
+
+const now = () => new Date().toISOString();
+const newId = () => randomUUID();
+const today = () =>
+  new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Shanghai' }).format(new Date());
+
+function fail(message, code = 'BAD_REQUEST') {
+  const error = new Error(message);
+  error.code = code;
+  throw error;
+}
+
+function seed() {
+  const at = now();
+  return {
+    config: {
+      name: '茶颜小馆',
+      announcement: '今日现煮，一杯一杯认真做。',
+      dailyCoins: 20,
+      initialCoins: 200,
+      maintenance: false,
+    },
+    users: [],
+    categories: [
+      { id: 'classic', name: '招牌奶茶', subtitle: '每天现煮', sort: 1, active: true },
+      { id: 'fruit', name: '鲜果茶', subtitle: '当季水果', sort: 2, active: true },
+      { id: 'pure', name: '原叶纯茶', subtitle: '不加奶也好喝', sort: 3, active: true },
+      { id: 'snack', name: '小食', subtitle: '配茶刚好', sort: 4, active: true },
+    ],
+    products: [
+      ['milktea', 'classic', '茉香奶绿', '茉莉初雪打底', '茉莉绿茶配鲜奶，少糖更清爽。', 12, 'tea', '招牌'],
+      ['pearl', 'classic', '珍珠奶茶', '黑糖珍珠现煮', '现煮黑糖珍珠，Q弹不粘牙。', 14, 'tea', '人气'],
+      ['oolong', 'classic', '桂花乌龙拿铁', '桂花香、奶香', '乌龙茶底加桂花蜜，奶香收尾。', 16, 'tea', '新品'],
+      ['mango', 'fruit', '杨枝甘露', '芒果 + 西柚 + 椰奶', '当季芒果打底，西柚粒和椰奶分层。', 18, 'flower', '当季'],
+      ['lemon', 'fruit', '鸭屎香柠檬茶', '手打柠檬，微涩回甘', '鸭屎香单丛配手打香水柠檬，冰饮最佳。', 15, 'flower', '解腻'],
+      ['passion', 'fruit', '满杯百香果', '整颗果肉，酸得刚好', '百香果果肉加蜂蜜，酸度可按口味调。', 16, 'flower', '人气'],
+      ['jasmine', 'pure', '茉香绿茶', '冷泡 6 小时', '冷泡茉莉绿茶，清甜不涩。', 10, 'garden', '冷泡'],
+      ['spring', 'pure', '四季春', '清香型乌龙', '四季春茶汤清亮，回甘明显。', 10, 'garden', '清爽'],
+      ['peach', 'pure', '蜜桃乌龙', '果香与茶香', '蜜桃果干窨制乌龙，无糖也好喝。', 12, 'garden', '无糖'],
+      ['taro', 'snack', '芋泥啵啵', '手打芋泥', '荔浦芋头手打，配小芋圆。', 14, 'bowl', '招牌'],
+      ['chicken', 'snack', '鸡米花', '现炸一份', '现点现炸，撒椒盐。', 12, 'bowl', '热食'],
+      ['fries', 'snack', '粗薯条', '外脆内绵', '粗切薯条，配番茄酱。', 10, 'bowl', '热食'],
+    ].map((p, i) => ({
+      id: String(p[0]),
+      categoryId: String(p[1]),
+      name: String(p[2]),
+      subtitle: String(p[3]),
+      description: String(p[4]),
+      price: Number(p[5]),
+      art: String(p[6]),
+      tag: String(p[7]),
+      stock: 99,
+      limit: 5,
+      sort: i + 1,
+      active: true,
+    })),
+    orders: [],
+    entries: [],
+    events: [],
+    logs: [],
+    createdAt: at,
+  };
+}
+
+async function load() {
+  try {
+    const res = await db.collection(COLLECTION).doc(DOC_ID).get();
+    const state = res.data.value;
+    if (!state.entries) state.entries = [];
+    return state;
+  } catch (error) {
+    if (
+      error.errCode === -1 ||
+      /not exist|does not exist|cannot find/i.test(error.errMsg || error.message || '')
+    ) {
+      const state = seed();
+      await save(state);
+      return state;
+    }
+    throw error;
+  }
+}
+
+async function save(state) {
+  await db.collection(COLLECTION).doc(DOC_ID).set({
+    data: { value: state, updatedAt: db.serverDate() },
+  });
+}
+
+async function mutate(fn) {
+  const state = await load();
+  const result = await fn(state);
+  await save(state);
+  return result;
+}
+
+function user(state, uid) {
+  return state.users.find((u) => u.id === uid) || fail('请先登录', 'NOT_FOUND');
+}
+
+function pushEvent(state, u, text, delta, orderId) {
+  state.events.unshift({
+    id: newId(),
+    userId: u.id,
+    text,
+    delta,
+    orderId,
+    createdAt: now(),
+  });
+  if (state.events.length > 500) state.events.length = 500;
+}
+
+function publicUser(u) {
+  const { openid, ...rest } = u;
+  return rest;
+}
+
+// ---------- 业务 ----------
+async function login(openid) {
+  return mutate((state) => {
+    let u = state.users.find((x) => x.openid === openid);
+    if (!u) {
+      u = {
+        id: newId(),
+        openid,
+        name: '微信用户',
+        avatar: '',
+        balance: state.config.initialCoins,
+        lastClaim: '',
+        createdAt: now(),
+        lastSeen: now(),
+      };
+      state.users.push(u);
+      pushEvent(state, u, '欢迎光临，送出新人积分', u.balance);
+    }
+    u.lastSeen = now();
+    return publicUser(u);
+  });
+}
+
+async function catalog() {
+  const state = await load();
+  const categories = state.categories.filter((c) => c.active).sort((a, b) => a.sort - b.sort);
+  return {
+    categories,
+    products: state.products
+      .filter((p) => p.active && categories.some((c) => c.id === p.categoryId))
+      .sort((a, b) => a.sort - b.sort),
+    config: state.config,
+    demo: false,
+  };
+}
+
+async function profile(uid) {
+  const state = await load();
+  const u = user(state, uid);
+  return {
+    ...publicUser(u),
+    orders: state.orders.filter((o) => o.userId === uid),
+    entries: (state.entries || [])
+      .filter((e) => e.kind !== 'vent' || e.userId === uid)
+      .map((e) => ({
+        ...e,
+        author: state.users.find((x) => x.id === e.userId)?.name || '顾客',
+        mine: e.userId === uid,
+      })),
+    events: state.events.filter((e) => e.userId === uid).slice(0, 200),
+    canClaim: u.lastClaim !== today(),
+  };
+}
+
+async function profileUpdate(uid, body) {
+  return mutate((state) => {
+    const u = user(state, uid);
+    if (typeof body.name === 'string' && body.name.trim()) u.name = body.name.trim().slice(0, 20);
+    if (typeof body.avatar === 'string') u.avatar = body.avatar.slice(0, 300);
+    u.lastSeen = now();
+    return publicUser(u);
+  });
+}
+
+async function claim(uid) {
+  return mutate((state) => {
+    const u = user(state, uid);
+    if (u.lastClaim === today()) fail('今天已经签到过了');
+    u.lastClaim = today();
+    u.balance += state.config.dailyCoins;
+    pushEvent(state, u, '每日签到', state.config.dailyCoins);
+    return publicUser(u);
+  });
+}
+
+async function order(uid, body) {
+  return mutate((state) => {
+    const u = user(state, uid);
+    if (state.config.maintenance) fail('门店正在休息，请稍后再来');
+    const items = (body.items || []).map((i) => {
+      const product = state.products.find((p) => p.id === i.productId && p.active);
+      if (!product) fail('有商品已下架，请刷新菜单');
+      const quantity = Math.max(1, Math.min(99, Number(i.quantity) || 1));
+      if (product.stock < quantity) fail(`${product.name}余量不足`);
+      return {
+        productId: product.id,
+        categoryId: product.categoryId,
+        name: product.name,
+        price: product.price,
+        quantity,
+      };
+    });
+    if (!items.length) fail('请先选择商品');
+    const total = items.reduce((n, i) => n + i.price * i.quantity, 0);
+    if (u.balance < total) fail('积分不足，可以每日签到领取');
+    for (const item of items) {
+      state.products.find((p) => p.id === item.productId).stock -= item.quantity;
+    }
+    u.balance -= total;
+    u.lastSeen = now();
+    const record = {
+      id: newId(),
+      userId: uid,
+      status: 'pending',
+      total,
+      note: String(body.note || '').slice(0, 200),
+      requestId: body.requestId || '',
+      fingerprint: '',
+      items,
+      createdAt: now(),
+      updatedAt: now(),
+    };
+    state.orders.unshift(record);
+    pushEvent(state, u, `下单：${items.map((i) => `${i.name}×${i.quantity}`).join('、')}`, -total, record.id);
+    return record;
+  });
+}
+
+async function transition(uid, orderId, body, admin = false) {
+  return mutate((state) => {
+    const o = state.orders.find((x) => x.id === orderId) || fail('找不到这个订单', 'NOT_FOUND');
+    if (!admin && o.userId !== uid) fail('这个订单不属于你', 'FORBIDDEN');
+    const u = user(state, o.userId);
+    const action = body.action;
+    if (action === 'cancel') {
+      if (o.status === 'cancelled') return o;
+      if (o.status === 'completed') fail('已完成的订单不能取消');
+      o.status = 'cancelled';
+      u.balance += o.total;
+      for (const i of o.items) {
+        const p = state.products.find((x) => x.id === i.productId);
+        if (p) p.stock += i.quantity;
+      }
+      pushEvent(state, u, '订单已取消，积分原数退回', o.total, o.id);
+    } else {
+      if (!admin) fail('订单状态由门店处理', 'FORBIDDEN');
+      const target = action === 'accept' ? 'accepted' : 'completed';
+      if (o.status === target) return o;
+      if (o.status !== (action === 'accept' ? 'pending' : 'accepted'))
+        fail('订单状态已变化，请刷新后重试');
+      o.status = target;
+      pushEvent(state, u, target === 'accepted' ? '门店已接单，正在制作' : '订单已完成', undefined, o.id);
+    }
+    o.updatedAt = now();
+    return o;
+  });
+}
+
+async function entry(uid, body) {
+  return mutate((state) => {
+    const u = user(state, uid);
+    const kind = ['wish', 'blessing', 'vent'].includes(body.kind) ? body.kind : 'wish';
+    const text = String(body.text || '').trim();
+    if (!text) fail('请写点内容');
+    const e = {
+      id: newId(),
+      kind,
+      userId: uid,
+      text: text.slice(0, 300),
+      createdAt: now(),
+      resolved: false,
+      reactions: [],
+    };
+    state.entries.unshift(e);
+    u.lastSeen = now();
+    if (kind !== 'vent') pushEvent(state, u, kind === 'wish' ? '在许愿墙留下一个愿望' : '在祈福墙写下一句祝福');
+    return e;
+  });
+}
+
+async function react(uid, entryId, body) {
+  return mutate((state) => {
+    user(state, uid);
+    const e = state.entries.find((x) => x.id === entryId) || fail('找不到这张便笺', 'NOT_FOUND');
+    if (e.kind === 'vent' && e.userId !== uid) fail('这张便笺只有本人可见', 'FORBIDDEN');
+    if (body.action === 'delete') {
+      if (e.userId !== uid) fail('只能删除自己的便笺', 'FORBIDDEN');
+      state.entries = state.entries.filter((x) => x.id !== entryId);
+      return { deleted: true };
+    }
+    if (body.action === 'resolve') {
+      if (e.userId !== uid) fail('只能标记自己的愿望', 'FORBIDDEN');
+      e.resolved = true;
+    } else if (!e.reactions.includes(uid)) {
+      e.reactions.push(uid);
+    }
+    return e;
+  });
+}
+
+async function admin() {
+  const state = await load();
+  const valid = state.orders.filter((o) => o.status !== 'cancelled');
+  return {
+    ...state,
+    users: state.users.map(publicUser),
+    events: undefined,
+    stats: {
+      orders: state.orders.length,
+      pending: state.orders.filter((o) => o.status === 'pending').length,
+      completed: state.orders.filter((o) => o.status === 'completed').length,
+      activeUsers: state.users.filter(
+        (u) => Date.now() - new Date(u.lastSeen).getTime() < 7 * 86400000,
+      ).length,
+      categories: state.categories.map((c) => ({
+        name: c.name,
+        quantity: valid
+          .flatMap((o) => o.items)
+          .filter((i) => i.categoryId === c.id)
+          .reduce((n, i) => n + i.quantity, 0),
+      })),
+    },
+  };
+}
+
+async function save_(kind, entityId, body) {
+  return mutate((state) => {
+    if (kind === 'categories') {
+      const old = state.categories.find((c) => c.id === entityId);
+      if (entityId !== 'new' && !old) fail('分类不存在', 'NOT_FOUND');
+      const value = {
+        id: old ? old.id : newId(),
+        name: String(body.name || '').slice(0, 12),
+        subtitle: String(body.subtitle || '').slice(0, 40),
+        sort: Number(body.sort) || 0,
+        active: !!body.active,
+      };
+      if (old) Object.assign(old, value);
+      else state.categories.push(value);
+      return value;
+    }
+    if (kind === 'products') {
+      if (!state.categories.some((c) => c.id === body.categoryId)) fail('请选择有效分类');
+      const old = state.products.find((p) => p.id === entityId);
+      if (entityId !== 'new' && !old) fail('商品不存在', 'NOT_FOUND');
+      const value = {
+        id: old ? old.id : newId(),
+        categoryId: body.categoryId,
+        name: String(body.name || '').slice(0, 24),
+        subtitle: String(body.subtitle || '').slice(0, 60),
+        description: String(body.description || '').slice(0, 500),
+        price: Number(body.price) || 0,
+        stock: Number(body.stock) || 0,
+        limit: Number(body.limit) || 5,
+        sort: Number(body.sort) || 0,
+        active: !!body.active,
+        art: body.art || 'tea',
+        tag: String(body.tag || '').slice(0, 16),
+      };
+      if (old) Object.assign(old, value);
+      else state.products.push(value);
+      return value;
+    }
+    if (kind === 'config') {
+      state.config = {
+        name: String(body.name || '').slice(0, 20),
+        announcement: String(body.announcement || '').slice(0, 120),
+        dailyCoins: Number(body.dailyCoins) || 0,
+        initialCoins: Number(body.initialCoins) || 0,
+        maintenance: !!body.maintenance,
+      };
+      return state.config;
+    }
+    if (kind === 'users') {
+      const u = user(state, entityId);
+      const delta = Number(body.delta) || 0;
+      if (u.balance + delta < 0) fail('积分不能为负数');
+      if (body.name) u.name = String(body.name).slice(0, 20);
+      u.balance += delta;
+      pushEvent(state, u, `门店调整：${String(body.reason || '调整').slice(0, 100)}`, delta);
+      return publicUser(u);
+    }
+    fail('不支持的管理操作', 'NOT_FOUND');
+  });
+}
+
+// ---------- 入口 ----------
+exports.main = async (event) => {
+  const { path, method = 'GET', body = {}, query = {} } = event || {};
+  const { OPENID } = cloud.getWXContext();
+  try {
+    if (!path) fail('缺少接口路径');
+
+    // 登录只需要 openid，无需 code / AppSecret
+    if (path === 'login') {
+      if (!OPENID) fail('无法识别微信身份', 'UNAUTHORIZED');
+      return { ok: true, data: await login(OPENID) };
+    }
+
+    // 以下接口以 openid 定位用户
+    const state = await load();
+    const me = state.users.find((u) => u.openid === OPENID);
+
+    if (path === 'catalog') return { ok: true, data: await catalog() };
+    if (path === 'health') return { ok: true, data: { ok: true, mode: 'cloud' } };
+
+    if (path === 'profile') {
+      const uid = query.userId || (me && me.id);
+      if (!uid) fail('请先登录', 'UNAUTHORIZED');
+      return { ok: true, data: await profile(uid) };
+    }
+    if (path === 'profile-update') {
+      if (!me) fail('请先登录', 'UNAUTHORIZED');
+      return { ok: true, data: await profileUpdate(me.id, body) };
+    }
+    if (path === 'claim') {
+      if (!me) fail('请先登录', 'UNAUTHORIZED');
+      return { ok: true, data: await claim(me.id) };
+    }
+    if (path === 'order') {
+      if (!me) fail('请先登录', 'UNAUTHORIZED');
+      return { ok: true, data: await order(me.id, body) };
+    }
+    if (path === 'order-action') {
+      if (!me) fail('请先登录', 'UNAUTHORIZED');
+      return { ok: true, data: await transition(me.id, event.orderId, body) };
+    }
+    if (path === 'entry') {
+      if (!me) fail('请先登录', 'UNAUTHORIZED');
+      return { ok: true, data: await entry(me.id, body) };
+    }
+    if (path === 'entry-action') {
+      if (!me) fail('请先登录', 'UNAUTHORIZED');
+      return { ok: true, data: await react(me.id, event.entryId, body) };
+    }
+    if (path === 'admin') return { ok: true, data: await admin() };
+    if (path === 'admin-order') {
+      return { ok: true, data: await transition('', event.orderId, body, true) };
+    }
+    if (path === 'admin-save') {
+      return { ok: true, data: await save_(event.kind, event.entityId, body) };
+    }
+
+    fail('接口不存在', 'NOT_FOUND');
+  } catch (error) {
+    console.error('cloud function error', path, error);
+    return {
+      ok: false,
+      message: error.message || '门店暂时忙不过来，请稍后重试',
+      code: error.code || 'ERROR',
+    };
+  }
+};

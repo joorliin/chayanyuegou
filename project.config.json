@@ -3,6 +3,10 @@
   "packOptions": {
     "ignore": [
       {
+        "value": "cloudfunctions",
+        "type": "folder"
+      },
+      {
         "value": "platform",
         "type": "folder"
       },
@@ -112,6 +116,7 @@
     "disableSWC": true
   },
   "compileType": "miniprogram",
+  "cloudfunctionRoot": "cloudfunctions/",
   "libVersion": "3.13.0",
   "appid": "wx9e3057022ba8fdde",
   "projectname": "chayan-yuegou",

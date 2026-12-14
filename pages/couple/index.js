@@ -1,4 +1,4 @@
-import { api, login, date, statuses, apiOrigin, uploadAvatar } from "../../services/couple";
+import { api, login, date, statuses, apiOrigin, uploadAvatar, resolveAvatar } from "../../services/couple";
 import { coupleConfig } from "../../config/couple";
 
 Page({
@@ -89,7 +89,7 @@ Page({
         catalog,
         profile,
         nickname: profile ? profile.name : "",
-        avatarUrl: profile && profile.avatar ? apiOrigin + profile.avatar : "",
+        avatarUrl: profile && profile.avatar ? resolveAvatar(profile.avatar) : "",
         needProfile: !!profile && (!profile.avatar || profile.name === "微信用户"),
         demo: coupleConfig.demoMode && catalog.demo,
       });
@@ -186,7 +186,7 @@ Page({
     uploadAvatar(this.uid, url)
       .then((u) => {
         this.setData({
-          avatarUrl: `${apiOrigin}${u.avatar}`,
+          avatarUrl: resolveAvatar(u.avatar),
           needProfile: false,
           busy: false,
         });
