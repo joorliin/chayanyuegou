@@ -1,5 +1,8 @@
 {
   "navigationBarTitleText": "门店管理",
-  "navigationBarBackgroundColor": "#f7f6f2",
+  "navigationBarBackgroundColor": "#F7F0E4",
+  "navigationBarTextStyle": "black",
+  "backgroundColor": "#F7F0E4",
+  "backgroundTextStyle": "dark",
   "enablePullDownRefresh": true
 }

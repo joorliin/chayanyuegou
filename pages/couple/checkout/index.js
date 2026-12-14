@@ -1,4 +1,5 @@
 import { api, uuid } from "../../../services/couple";
+
 Page({
   data: {
     loading: true,
@@ -8,6 +9,7 @@ Page({
     total: 0,
     profile: null,
     note: "",
+    quantity: 0,
   },
   onLoad() {
     this.uid = wx.getStorageSync("shop-user");
@@ -20,20 +22,40 @@ Page({
         api("catalog"),
         api(`profile?userId=${encodeURIComponent(this.uid)}`),
       ]);
-      const cart = wx.getStorageSync(`shop-cart-${this.uid}`) || {};
+      const cart = wx.getStorageSync(`shop-cart-${this.uid}`);
+      const list = Array.isArray(cart) ? cart : [];
       const pending = wx.getStorageSync(`shop-pending-${this.uid}`);
       this.requestId = pending ? pending.requestId : uuid();
-      this.cart = cart;
-      const lines = Object.keys(cart).map((id) => ({
-        product: catalog.products.find((p) => p.id === id),
-        quantity: cart[id],
-      }));
-      if (lines.some((l) => !l.product))
-        throw new Error("有商品已下架，请返回菜单重新选择");
-      const total = lines.reduce((n, l) => n + l.product.price * l.quantity, 0);
+      // 下单前剔掉已下架的商品，并同步回本地购物车
+      const valid = list.filter((line) =>
+        (catalog.products || []).some((p) => p.id === line.productId),
+      );
+      if (valid.length !== list.length)
+        wx.setStorageSync(`shop-cart-${this.uid}`, valid);
+      this.cart = valid;
+      const toppingMap = {};
+      (catalog.toppings || []).forEach((t) => (toppingMap[t.id] = t));
+      const lines = valid.map((line) => {
+        const product = (catalog.products || []).find((p) => p.id === line.productId);
+        const toppings = (line.toppingIds || []).map((id) => toppingMap[id]).filter(Boolean);
+        const unit = product ? product.price + toppings.reduce((n, t) => n + t.price, 0) : 0;
+        return {
+          key: line.key,
+          product,
+          quantity: line.quantity,
+          toppings,
+          unit,
+          lineTotal: unit * line.quantity,
+          spec: [line.ice, line.sugar, toppings.map((t) => t.name).join("·")]
+            .filter(Boolean)
+            .join(" / "),
+        };
+      });
+      if (!lines.length) throw new Error("购物车是空的，先回菜单选一杯");
       this.setData({
         lines,
-        total,
+        total: lines.reduce((n, l) => n + l.lineTotal, 0),
+        quantity: lines.reduce((n, l) => n + l.quantity, 0),
         profile,
         note: pending ? pending.note : "",
       });
@@ -54,9 +76,12 @@ Page({
     const body = {
       requestId: this.requestId,
       note: this.data.note,
-      items: this.data.lines.map((l) => ({
-        productId: l.product.id,
-        quantity: l.quantity,
+      items: this.cart.map((line) => ({
+        productId: line.productId,
+        quantity: line.quantity,
+        ice: line.ice || "",
+        sugar: line.sugar || "",
+        toppingIds: line.toppingIds || [],
       })),
     };
     wx.setStorageSync(`shop-pending-${this.uid}`, body);

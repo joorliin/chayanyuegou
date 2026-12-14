@@ -1,37 +1,196 @@
-<view class="screen">
+<view class="admin-screen">
   <block wx:if="{{!authed}}">
-    <view class="page-title">门店管理<text>输入管理密码后可以接单、改状态。</text></view>
+    <view class="login-head">
+      <view class="seal-mark">茶</view>
+      <view class="login-title">门店管理</view>
+      <view class="login-sub">接单、改菜单、看留言</view>
+    </view>
     <view class="admin-login">
-      <view class="label">管理密码</view>
-      <input class="admin-input" password value="{{adminKey}}" data-field="adminKey" bindinput="input" placeholder="请输入管理密码"/>
+      <view class="field"><text>管理密码</text><input class="admin-input" password value="{{adminKey}}" data-field="adminKey" bindinput="input" placeholder="请输入管理密码"/></view>
       <view wx:if="{{error}}" class="error">{{error}}</view>
-      <button class="primary" bindtap="auth" loading="{{loading}}" disabled="{{loading || !adminKey}}">进入管理</button>
+      <view class="admin-save {{!adminKey ? 'off' : ''}}" bindtap="auth">{{loading ? '正在进入…' : '进入管理'}}</view>
     </view>
   </block>
 
   <block wx:else>
-    <view class="page-title">门店管理<text>下拉刷新；接单后顾客能看到状态变化。</text></view>
-    <view class="admin-stats">
-      <view><text>待接单</text><strong>{{stats.pending}}</strong></view>
-      <view><text>累计订单</text><strong>{{stats.orders}}</strong></view>
-      <view><text>已完成</text><strong>{{stats.completed}}</strong></view>
+    <view class="admin-top">
+      <view class="admin-title">门店管理</view>
+      <view class="admin-sub">茶颜小馆 · 后台 · 下拉刷新</view>
     </view>
-    <view class="filters">
-      <view wx:for="{{tabs}}" wx:key="id" class="{{filter === item.id ? 'selected' : ''}}" data-id="{{item.id}}" bindtap="selectFilter">{{item.name}}</view>
+
+    <view class="admin-tabs">
+      <view wx:for="{{tabs}}" wx:key="id" class="admin-tab {{tab === item.id ? 'on' : ''}}" data-id="{{item.id}}" bindtap="selectTab">{{item.name}}</view>
     </view>
-    <view wx:for="{{orders}}" wx:key="id" class="order">
-      <view class="order-head"><text>{{item.label}}</text><text data-id="{{item.id}}" bindtap="copyId">#{{item.shortId}}</text></view>
-      <view class="muted">{{item.date}}</view>
-      <view wx:for="{{item.items}}" wx:for-item="line" wx:key="productId" class="order-line"><text>{{line.name}} × {{line.quantity}}</text><text>{{line.price * line.quantity}} 积分</text></view>
-      <view wx:if="{{item.note}}" class="order-note">备注：{{item.note}}</view>
-      <view class="order-total">合计 {{item.total}} 积分</view>
-      <view class="actions">
-        <button wx:if="{{item.canAccept}}" class="primary" data-id="{{item.id}}" data-action="accept" bindtap="action" disabled="{{loading}}">接单</button>
-        <button wx:if="{{item.canComplete}}" class="primary" data-id="{{item.id}}" data-action="complete" bindtap="action" disabled="{{loading}}">标记完成</button>
-        <button wx:if="{{item.canCancel}}" class="outline" data-id="{{item.id}}" data-action="cancel" bindtap="action" disabled="{{loading}}">取消退款</button>
+
+    <view wx:if="{{error}}" class="error">{{error}}</view>
+
+    <!-- ===== 订单 ===== -->
+    <block wx:if="{{tab === 'orders'}}">
+      <view class="admin-stats">
+        <view><text>待接单</text><strong>{{stats.pending}}</strong></view>
+        <view><text>累计订单</text><strong>{{stats.orders}}</strong></view>
+        <view><text>已完成</text><strong>{{stats.completed}}</strong></view>
+      </view>
+      <view class="filters">
+        <view wx:for="{{orderTabs}}" wx:key="id" class="{{filter === item.id ? 'selected' : ''}}" data-id="{{item.id}}" bindtap="selectFilter">{{item.name}}</view>
+      </view>
+      <view wx:for="{{orders}}" wx:key="id" class="order">
+        <view class="order-head"><text class="order-status">{{item.label}}</text><text data-id="{{item.id}}" bindtap="copyId">#{{item.shortId}}</text></view>
+        <view class="muted">{{item.date}}</view>
+        <view wx:for="{{item.items}}" wx:for-item="line" wx:key="productId" class="order-line">
+          <view class="order-line-main">
+            <text>{{line.name}} × {{line.quantity}}</text>
+            <text wx:if="{{line.spec}}" class="order-spec">{{line.spec}}</text>
+          </view>
+          <text>{{line.price * line.quantity}} 积分</text>
+        </view>
+        <view wx:if="{{item.note}}" class="order-note">备注：{{item.note}}</view>
+        <view class="order-total">合计 {{item.total}} 积分</view>
+        <view class="actions">
+          <button wx:if="{{item.canAccept}}" class="primary" data-id="{{item.id}}" data-action="accept" bindtap="action" disabled="{{loading}}">接单</button>
+          <button wx:if="{{item.canComplete}}" class="primary" data-id="{{item.id}}" data-action="complete" bindtap="action" disabled="{{loading}}">标记完成</button>
+          <button wx:if="{{item.canCancel}}" class="outline" data-id="{{item.id}}" data-action="cancel" bindtap="action" disabled="{{loading}}">取消退款</button>
+        </view>
+      </view>
+      <view wx:if="{{!orders.length}}" class="empty">这个状态还没有订单</view>
+    </block>
+
+    <!-- ===== 商品 ===== -->
+    <block wx:elif="{{tab === 'products'}}">
+      <view class="admin-bar">
+        <text>共 {{products.length}} 个商品 · 小料在本页下方统一管理</text>
+        <view class="admin-add" bindtap="openProduct">＋ 新增</view>
+      </view>
+      <view wx:for="{{products}}" wx:key="id" class="row">
+        <image class="row-pic" src="/assets/couple/{{item.art}}.png" mode="aspectFit"/>
+        <view class="row-main">
+          <view class="row-name">{{item.name}}<text class="pill">{{item.categoryName}}</text></view>
+          <view class="row-sub">{{item.subtitle}}</view>
+          <view class="row-meta">{{item.price}} 积分 · 余 {{item.stock}} · 限购 {{item.limit}} · {{item.specText}}</view>
+        </view>
+        <view class="row-actions">
+          <text class="state {{item.active ? '' : 'off'}}">{{item.active ? '上架' : '下架'}}</text>
+          <view class="mini" data-id="{{item.id}}" bindtap="openProduct">编辑</view>
+          <view class="mini danger" data-kind="products" data-id="{{item.id}}" data-name="{{item.name}}" bindtap="removeEntity">删除</view>
+        </view>
+      </view>
+      <view wx:if="{{!products.length}}" class="empty">还没有商品，先新增一个。</view>
+
+      <view class="admin-bar sub">
+        <text>分类</text>
+        <view class="admin-add" bindtap="openCategory">＋ 新增分类</view>
+      </view>
+      <view wx:for="{{categories}}" wx:key="id" class="row slim">
+        <view class="row-main">
+          <view class="row-name">{{item.name}}<text class="state {{item.active ? '' : 'off'}}">{{item.active ? '显示' : '隐藏'}}</text></view>
+          <view class="row-sub">{{item.subtitle}} · 排序 {{item.sort}}</view>
+        </view>
+        <view class="row-actions">
+          <view class="mini" data-id="{{item.id}}" bindtap="openCategory">编辑</view>
+          <view class="mini danger" data-kind="categories" data-id="{{item.id}}" data-name="{{item.name}}" bindtap="removeEntity">删除</view>
+        </view>
+      </view>
+
+      <view class="admin-bar sub">
+        <text>小料 · {{toppings.length}} 种 · 点单时按加价累加</text>
+        <view class="admin-add" bindtap="openTopping">＋ 新增</view>
+      </view>
+      <view wx:for="{{toppings}}" wx:key="id" class="row slim">
+        <view class="row-main">
+          <view class="row-name">{{item.name}}<text class="state {{item.active ? '' : 'off'}}">{{item.active ? '启用' : '停用'}}</text></view>
+          <view class="row-meta">加价 +{{item.price}} 积分 · 排序 {{item.sort}}</view>
+        </view>
+        <view class="row-actions">
+          <view class="mini" data-id="{{item.id}}" bindtap="openTopping">编辑</view>
+          <view class="mini danger" data-kind="toppings" data-id="{{item.id}}" data-name="{{item.name}}" bindtap="removeEntity">删除</view>
+        </view>
+      </view>
+      <view wx:if="{{!toppings.length}}" class="empty">还没有小料，先新增一个。</view>
+    </block>
+
+    <!-- ===== 留言 ===== -->
+    <block wx:elif="{{tab === 'entries'}}">
+      <view class="filters">
+        <view wx:for="{{entryKinds}}" wx:key="id" class="{{entryKind === item.id ? 'selected' : ''}}" data-id="{{item.id}}" bindtap="selectEntryKind">{{item.name}}</view>
+      </view>
+      <view wx:for="{{entries}}" wx:key="id" class="note">
+        <view class="note-head">
+          <text class="note-kind">{{item.kindLabel}}</text>
+          <text>{{item.author}} · {{item.date}}</text>
+        </view>
+        <view class="note-text">{{item.text}}</view>
+        <view class="note-actions">
+          <text wx:if="{{item.resolved}}" class="state">已实现</text>
+          <view class="mini danger" data-id="{{item.id}}" bindtap="removeEntry">删除</view>
+        </view>
+      </view>
+      <view wx:if="{{!entries.length}}" class="empty">这个分类下还没有留言。</view>
+    </block>
+
+    <!-- ===== 设置 ===== -->
+    <block wx:else>
+      <view class="setting-card">
+        <view class="field"><text>门店名称</text><input value="{{settings.name}}" data-field="name" bindinput="onSetting" placeholder="茶颜小馆"/></view>
+        <view class="field"><text>首页公告</text><input value="{{settings.announcement}}" data-field="announcement" bindinput="onSetting" placeholder="今日现煮，一杯一杯认真做。"/></view>
+        <view class="field"><text>每日签到积分</text><input type="number" value="{{settings.dailyCoins}}" data-field="dailyCoins" bindinput="onSetting"/></view>
+        <view class="field"><text>新用户初始积分</text><input type="number" value="{{settings.initialCoins}}" data-field="initialCoins" bindinput="onSetting"/></view>
+        <view class="field"><text>冰度选项</text><input value="{{settings.ice}}" data-field="ice" bindinput="onSetting" placeholder="标准冰、少冰、去冰、热"/></view>
+        <view class="field"><text>糖度选项</text><input value="{{settings.sugar}}" data-field="sugar" bindinput="onSetting" placeholder="标准糖、少糖、半糖、微糖、无糖"/></view>
+        <view class="field"><text>门店休息中</text><switch checked="{{settings.maintenance}}" color="#B2262D" data-field="maintenance" bindchange="onSetting"/></view>
+        <view class="field"><text>修改管理密码</text><input password value="{{settings.adminKey}}" data-field="adminKey" bindinput="onSetting" placeholder="留空则不修改"/></view>
+      </view>
+      <view class="admin-save" bindtap="saveSettings">{{loading ? '正在保存…' : '保存设置'}}</view>
+      <view class="admin-logout" bindtap="logout">退出管理</view>
+    </block>
+  </block>
+
+  <!-- 编辑弹层 -->
+  <view wx:if="{{formOpen}}" class="mask" bindtap="closeForm">
+    <view class="form" catchtap="noop">
+      <view class="form-head"><text>{{formTitle}}</text><view class="form-close" bindtap="closeForm">×</view></view>
+      <scroll-view scroll-y class="form-body">
+        <view class="field"><text>名称</text><input value="{{form.name}}" data-field="name" bindinput="onField" placeholder="{{formType === 'toppings' ? '如 忌廉顶' : '名称'}}"/></view>
+
+        <block wx:if="{{formType === 'products'}}">
+          <view class="field">
+            <text>分类</text>
+            <picker mode="selector" range="{{categories}}" range-key="name" value="{{catIndex}}" bindchange="pickCategory">
+              <view class="picker">{{categories.length ? categories[catIndex].name : '还没有分类'}}</view>
+            </picker>
+          </view>
+          <view class="field"><text>副标题</text><input value="{{form.subtitle}}" data-field="subtitle" bindinput="onField" placeholder="如 现煮黑糖珍珠"/></view>
+          <view class="field col"><text>商品描述</text><textarea class="form-textarea" value="{{form.description}}" data-field="description" bindinput="onField" maxlength="500" placeholder="一杯的做法和口感"/></view>
+          <view class="field"><text>售价（积分）</text><input type="number" value="{{form.price}}" data-field="price" bindinput="onField"/></view>
+          <view class="field"><text>库存</text><input type="number" value="{{form.stock}}" data-field="stock" bindinput="onField"/></view>
+          <view class="field"><text>每日限购</text><input type="number" value="{{form.limit}}" data-field="limit" bindinput="onField"/></view>
+          <view class="field"><text>角标</text><input value="{{form.tag}}" data-field="tag" bindinput="onField" placeholder="如 招牌"/></view>
+          <view class="field"><text>排序</text><input type="number" value="{{form.sort}}" data-field="sort" bindinput="onField"/></view>
+          <view class="field">
+            <text>配图</text>
+            <picker mode="selector" range="{{arts}}" range-key="name" value="{{artIndex}}" bindchange="pickArt">
+              <view class="picker">{{arts[artIndex].name}}</view>
+            </picker>
+          </view>
+          <view class="field"><text>可选冰度糖度</text><switch checked="{{form.iced}}" color="#B2262D" data-field="iced" bindchange="onSwitch"/></view>
+          <view class="field"><text>上架</text><switch checked="{{form.active}}" color="#B2262D" data-field="active" bindchange="onSwitch"/></view>
+        </block>
+
+        <block wx:elif="{{formType === 'toppings'}}">
+          <view class="field"><text>加价（积分）</text><input type="number" value="{{form.price}}" data-field="price" bindinput="onField"/></view>
+          <view class="field"><text>排序</text><input type="number" value="{{form.sort}}" data-field="sort" bindinput="onField"/></view>
+          <view class="field"><text>启用</text><switch checked="{{form.active}}" color="#B2262D" data-field="active" bindchange="onSwitch"/></view>
+        </block>
+
+        <block wx:else>
+          <view class="field"><text>副标题</text><input value="{{form.subtitle}}" data-field="subtitle" bindinput="onField" placeholder="如 当季水果"/></view>
+          <view class="field"><text>排序</text><input type="number" value="{{form.sort}}" data-field="sort" bindinput="onField"/></view>
+          <view class="field"><text>显示</text><switch checked="{{form.active}}" color="#B2262D" data-field="active" bindchange="onSwitch"/></view>
+        </block>
+      </scroll-view>
+      <view class="form-foot">
+        <view wx:if="{{form.id}}" class="del" data-kind="{{formType}}" data-id="{{form.id}}" data-name="{{form.name}}" bindtap="removeEntity">删除</view>
+        <view class="save" bindtap="saveForm">保存</view>
       </view>
     </view>
-    <view wx:if="{{!orders.length}}" class="empty">这个状态还没有订单</view>
-    <button class="outline admin-logout" bindtap="logout">退出管理</button>
-  </block>
+  </view>
 </view>

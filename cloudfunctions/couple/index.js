@@ -12,6 +12,17 @@ const newId = () => randomUUID();
 const today = () =>
   new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Shanghai' }).format(new Date());
 
+const DEFAULT_ICE = ['标准冰', '少冰', '去冰', '热'];
+const DEFAULT_SUGAR = ['标准糖', '少糖', '半糖', '微糖', '无糖'];
+const DEFAULT_TOPPINGS = () => [
+  { id: 'cream', name: '忌廉顶', price: 4, sort: 1, active: true },
+  { id: 'pecan', name: '碧根果碎', price: 2, sort: 2, active: true },
+  { id: 'cranberry', name: '蔓越莓干', price: 2, sort: 3, active: true },
+  { id: 'pearl', name: '黑糖珍珠', price: 3, sort: 4, active: true },
+  { id: 'cheese', name: '芝士奶盖', price: 5, sort: 5, active: true },
+  { id: 'osmanthus', name: '桂花冻', price: 3, sort: 6, active: true },
+];
+
 function fail(message, code = 'BAD_REQUEST') {
   const error = new Error(message);
   error.code = code;
@@ -28,7 +39,10 @@ function seed() {
       initialCoins: 200,
       maintenance: false,
       adminKey: 'chayan2026',
+      ice: DEFAULT_ICE.slice(),
+      sugar: DEFAULT_SUGAR.slice(),
     },
+    toppings: DEFAULT_TOPPINGS(),
     users: [],
     categories: [
       { id: 'classic', name: '招牌奶茶', subtitle: '每天现煮', sort: 1, active: true },
@@ -62,6 +76,7 @@ function seed() {
       limit: 5,
       sort: i + 1,
       active: true,
+      iced: String(p[1]) !== 'snack',
     })),
     orders: [],
     entries: [],
@@ -76,6 +91,12 @@ async function load() {
     const res = await db.collection(COLLECTION).doc(DOC_ID).get();
     const state = res.data.value;
     if (!state.entries) state.entries = [];
+    if (!Array.isArray(state.toppings) || !state.toppings.length) state.toppings = DEFAULT_TOPPINGS();
+    if (!state.config.ice || !state.config.ice.length) state.config.ice = DEFAULT_ICE.slice();
+    if (!state.config.sugar || !state.config.sugar.length) state.config.sugar = DEFAULT_SUGAR.slice();
+    state.products.forEach((p) => {
+      if (p.iced === undefined) p.iced = p.categoryId !== 'snack';
+    });
     return state;
   } catch (error) {
     if (
@@ -150,12 +171,16 @@ async function login(openid) {
 async function catalog() {
   const state = await load();
   const categories = state.categories.filter((c) => c.active).sort((a, b) => a.sort - b.sort);
+  const { adminKey, ...config } = state.config;
   return {
     categories,
     products: state.products
       .filter((p) => p.active && categories.some((c) => c.id === p.categoryId))
       .sort((a, b) => a.sort - b.sort),
-    config: state.config,
+    toppings: (state.toppings || []).filter((t) => t.active).sort((a, b) => a.sort - b.sort),
+    ice: config.ice || DEFAULT_ICE,
+    sugar: config.sugar || DEFAULT_SUGAR,
+    config,
     demo: false,
   };
 }
@@ -208,12 +233,28 @@ async function order(uid, body) {
       if (!product) fail('有商品已下架，请刷新菜单');
       const quantity = Math.max(1, Math.min(99, Number(i.quantity) || 1));
       if (product.stock < quantity) fail(`${product.name}余量不足`);
+      const iced = product.iced !== false;
+      const ice = iced ? String(i.ice || '').slice(0, 8) : '';
+      const sugar = iced ? String(i.sugar || '').slice(0, 8) : '';
+      const toppingIds = Array.from(new Set((i.toppingIds || []).slice(0, 8).map(String)));
+      const toppings = toppingIds
+        .map((id) => state.toppings.find((t) => t.id === id && t.active))
+        .filter(Boolean)
+        .map((t) => ({ id: t.id, name: t.name, price: Number(t.price) || 0 }));
+      const extra = toppings.reduce((n, t) => n + t.price, 0);
+      const price = product.price + extra;
+      const spec = [ice, sugar, toppings.map((t) => t.name).join('·')].filter(Boolean).join(' / ');
       return {
         productId: product.id,
         categoryId: product.categoryId,
         name: product.name,
-        price: product.price,
+        price,
+        basePrice: product.price,
         quantity,
+        ice,
+        sugar,
+        toppings,
+        spec,
       };
     });
     if (!items.length) fail('请先选择商品');
@@ -237,7 +278,13 @@ async function order(uid, body) {
       updatedAt: now(),
     };
     state.orders.unshift(record);
-    pushEvent(state, u, `下单：${items.map((i) => `${i.name}×${i.quantity}`).join('、')}`, -total, record.id);
+    pushEvent(
+      state,
+      u,
+      `下单：${items.map((i) => `${i.name}${i.spec ? `(${i.spec})` : ''}×${i.quantity}`).join('、')}`,
+      -total,
+      record.id,
+    );
     return record;
   });
 }
@@ -319,9 +366,16 @@ async function admin(key) {
   const expected = state.config.adminKey || 'chayan2026';
   if (key !== expected) fail('管理密码不正确', 'FORBIDDEN');
   const valid = state.orders.filter((o) => o.status !== 'cancelled');
+  const kindLabel = { wish: '许愿墙', blessing: '祈福墙', vent: '出气筒' };
   return {
     ...state,
     users: state.users.map(publicUser),
+    toppings: (state.toppings || []).slice().sort((a, b) => a.sort - b.sort),
+    entries: (state.entries || []).map((e) => ({
+      ...e,
+      author: state.users.find((x) => x.id === e.userId)?.name || '顾客',
+      kindLabel: kindLabel[e.kind] || e.kind,
+    })),
     events: undefined,
     stats: {
       orders: state.orders.length,
@@ -343,21 +397,35 @@ async function admin(key) {
 
 async function save_(kind, entityId, body) {
   return mutate((state) => {
+    const removing = body && body.action === 'delete';
     if (kind === 'categories') {
       const old = state.categories.find((c) => c.id === entityId);
       if (entityId !== 'new' && !old) fail('分类不存在', 'NOT_FOUND');
+      if (removing) {
+        if (state.products.some((p) => p.categoryId === entityId && p.active))
+          fail('分类下还有商品，先下架或移走商品');
+        state.categories = state.categories.filter((c) => c.id !== entityId);
+        return { deleted: true };
+      }
       const value = {
         id: old ? old.id : newId(),
         name: String(body.name || '').slice(0, 12),
         subtitle: String(body.subtitle || '').slice(0, 40),
         sort: Number(body.sort) || 0,
-        active: !!body.active,
+        active: body.active === undefined ? true : !!body.active,
       };
+      if (!value.name) fail('请填写分类名称');
       if (old) Object.assign(old, value);
       else state.categories.push(value);
       return value;
     }
     if (kind === 'products') {
+      if (removing) {
+        const before = state.products.length;
+        state.products = state.products.filter((p) => p.id !== entityId);
+        if (state.products.length === before) fail('商品不存在', 'NOT_FOUND');
+        return { deleted: true };
+      }
       if (!state.categories.some((c) => c.id === body.categoryId)) fail('请选择有效分类');
       const old = state.products.find((p) => p.id === entityId);
       if (entityId !== 'new' && !old) fail('商品不存在', 'NOT_FOUND');
@@ -367,26 +435,77 @@ async function save_(kind, entityId, body) {
         name: String(body.name || '').slice(0, 24),
         subtitle: String(body.subtitle || '').slice(0, 60),
         description: String(body.description || '').slice(0, 500),
-        price: Number(body.price) || 0,
-        stock: Number(body.stock) || 0,
-        limit: Number(body.limit) || 5,
+        price: Math.max(0, Number(body.price) || 0),
+        stock: Math.max(0, Number(body.stock) || 0),
+        limit: Math.max(1, Number(body.limit) || 5),
         sort: Number(body.sort) || 0,
-        active: !!body.active,
+        active: body.active === undefined ? true : !!body.active,
+        iced: body.iced === undefined ? body.categoryId !== 'snack' : !!body.iced,
         art: body.art || 'tea',
         tag: String(body.tag || '').slice(0, 16),
       };
+      if (!value.name) fail('请填写商品名称');
       if (old) Object.assign(old, value);
       else state.products.push(value);
       return value;
     }
+    if (kind === 'toppings') {
+      if (removing) {
+        const before = state.toppings.length;
+        state.toppings = state.toppings.filter((t) => t.id !== entityId);
+        if (state.toppings.length === before) fail('小料不存在', 'NOT_FOUND');
+        return { deleted: true };
+      }
+      const old = state.toppings.find((t) => t.id === entityId);
+      if (entityId !== 'new' && !old) fail('小料不存在', 'NOT_FOUND');
+      const value = {
+        id: old ? old.id : newId(),
+        name: String(body.name || '').slice(0, 12),
+        price: Math.max(0, Number(body.price) || 0),
+        sort: Number(body.sort) || 0,
+        active: body.active === undefined ? true : !!body.active,
+      };
+      if (!value.name) fail('请填写小料名称');
+      if (old) Object.assign(old, value);
+      else state.toppings.push(value);
+      return value;
+    }
+    if (kind === 'entries') {
+      const e = state.entries.find((x) => x.id === entityId);
+      if (!e) fail('便笺不存在', 'NOT_FOUND');
+      if (removing) {
+        state.entries = state.entries.filter((x) => x.id !== entityId);
+        return { deleted: true };
+      }
+      if (body.text !== undefined) e.text = String(body.text).slice(0, 300);
+      if (body.action === 'resolve') e.resolved = true;
+      return e;
+    }
     if (kind === 'config') {
-      state.config = {
-        name: String(body.name || '').slice(0, 20),
+      const next = {
+        ...state.config,
+        name: String(body.name || state.config.name).slice(0, 20),
         announcement: String(body.announcement || '').slice(0, 120),
-        dailyCoins: Number(body.dailyCoins) || 0,
-        initialCoins: Number(body.initialCoins) || 0,
+        dailyCoins: Math.max(0, Number(body.dailyCoins) || 0),
+        initialCoins: Math.max(0, Number(body.initialCoins) || 0),
         maintenance: !!body.maintenance,
       };
+      const ice = String(body.ice || '')
+        .split(/[，,、\s]+/)
+        .filter(Boolean)
+        .slice(0, 8);
+      const sugar = String(body.sugar || '')
+        .split(/[，,、\s]+/)
+        .filter(Boolean)
+        .slice(0, 8);
+      if (ice.length) next.ice = ice;
+      if (sugar.length) next.sugar = sugar;
+      const newKey = String(body.newAdminKey || '').trim();
+      if (newKey) {
+        if (newKey.length < 4) fail('管理密码至少 4 位');
+        next.adminKey = newKey;
+      }
+      state.config = next;
       return state.config;
     }
     if (kind === 'users') {
@@ -459,6 +578,9 @@ exports.main = async (event) => {
       return { ok: true, data: await transition('', event.orderId, body, true) };
     }
     if (path === 'admin-save') {
+      const snapshot = await load();
+      const expected = snapshot.config.adminKey || 'chayan2026';
+      if (body.adminKey !== expected) fail('管理密码不正确', 'FORBIDDEN');
       return { ok: true, data: await save_(event.kind, event.entityId, body) };
     }
 

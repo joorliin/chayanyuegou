@@ -1,1 +1,9 @@
-{"navigationBarTitleText":"茶颜小馆","navigationBarBackgroundColor":"#f5f3ed","backgroundColor":"#f5f3ed","enablePullDownRefresh":true,"usingComponents":{}}
+{
+  "navigationBarTitleText": "茶颜小馆",
+  "navigationBarBackgroundColor": "#F7F0E4",
+  "navigationBarTextStyle": "black",
+  "backgroundColor": "#F7F0E4",
+  "backgroundTextStyle": "dark",
+  "enablePullDownRefresh": true,
+  "usingComponents": {}
+}

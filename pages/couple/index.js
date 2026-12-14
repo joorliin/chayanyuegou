@@ -1,27 +1,35 @@
 import { api, login, date, statuses, apiOrigin, uploadAvatar, resolveAvatar } from "../../services/couple";
 import { coupleConfig } from "../../config/couple";
 
+const emptyCatalog = {
+  products: [],
+  categories: [],
+  toppings: [],
+  ice: ["标准冰", "少冰", "去冰", "热"],
+  sugar: ["标准糖", "少糖", "半糖", "微糖", "无糖"],
+  config: {
+    name: "茶颜小馆",
+    announcement: "今日现煮，一杯一杯认真做。",
+    dailyCoins: 20,
+  },
+};
+
 Page({
   data: {
     tab: "menu",
     category: "all",
     search: "",
     apiOrigin,
-    catalog: {
-      products: [],
-      categories: [],
-      config: {
-        name: "茶颜小馆",
-        announcement: "今日现煮，一杯一杯认真做。",
-        dailyCoins: 20,
-      },
-    },
+    catalog: emptyCatalog,
     products: [],
     profile: null,
     loading: true,
     busy: false,
     error: "",
-    cart: {},
+    cart: [],
+    lines: [],
+    cartQty: {},
+    cartOpen: false,
     total: 0,
     quantity: 0,
     orders: [],
@@ -34,7 +42,13 @@ Page({
     avatarUrl: "",
     needProfile: false,
     demo: coupleConfig.demoMode,
-    detail: null,
+    // 定制（冰度 / 糖度 / 小料）
+    customOpen: false,
+    custom: null,
+    customToppings: [],
+    toppingView: [],
+    customExtra: 0,
+    customUnit: 0,
     // 开发者工具旧版本不支持 input type="nickname"，会报属性类型非法
     isDevtools: false,
     hits: [],
@@ -43,7 +57,7 @@ Page({
     hitting: false,
     shake: false,
     tabs: [
-      { id: "menu", name: "点单", mark: "茶" },
+      { id: "menu", name: "点单", mark: "点" },
       { id: "wall", name: "留言墙", mark: "墙" },
       { id: "orders", name: "订单", mark: "单" },
       { id: "me", name: "我的", mark: "我" },
@@ -77,7 +91,15 @@ Page({
     this.load().finally(() => wx.stopPullDownRefresh());
   },
   restoreCart() {
-    this.setData({ cart: wx.getStorageSync(`shop-cart-${this.uid}`) || {} });
+    const saved = wx.getStorageSync(`shop-cart-${this.uid}`);
+    // 老版本把购物车存成 { 商品id: 数量 }，格式不同，直接重置
+    this.setData({ cart: Array.isArray(saved) ? saved : [] });
+  },
+  saveCart(cart) {
+    this.setData({ cart });
+    wx.setStorageSync(`shop-cart-${this.uid}`, cart);
+    wx.removeStorageSync(`shop-pending-${this.uid}`);
+    this.derive();
   },
   async load() {
     this.setData({ loading: true, error: "" });
@@ -102,22 +124,53 @@ Page({
   },
   derive() {
     const { catalog, cart, category, search, profile, orderFilter, wall } = this.data;
+    const toppingMap = {};
+    (catalog.toppings || []).forEach((t) => (toppingMap[t.id] = t));
+    const productMap = {};
+    (catalog.products || []).forEach((p) => (productMap[p.id] = p));
+
+    const cartQty = {};
     let total = 0,
       quantity = 0;
-    catalog.products.forEach((p) => {
-      total += p.price * (cart[p.id] || 0);
-      quantity += cart[p.id] || 0;
-    });
+    const lines = (cart || [])
+      .map((line) => {
+        const product = productMap[line.productId];
+        if (!product) return null;
+        const toppings = (line.toppingIds || [])
+          .map((id) => toppingMap[id])
+          .filter(Boolean)
+          .map((t) => ({ id: t.id, name: t.name, price: t.price }));
+        const extra = toppings.reduce((n, t) => n + t.price, 0);
+        const unit = product.price + extra;
+        total += unit * line.quantity;
+        quantity += line.quantity;
+        cartQty[product.id] = (cartQty[product.id] || 0) + line.quantity;
+        return {
+          ...line,
+          product,
+          toppings,
+          unit,
+          extra,
+          spec: [line.ice, line.sugar, toppings.map((t) => t.name).join("·")]
+            .filter(Boolean)
+            .join(" / "),
+          lineTotal: unit * line.quantity,
+        };
+      })
+      .filter(Boolean);
+
     this.setData({
+      lines,
+      cartQty,
       total,
       quantity,
-      products: catalog.products
+      products: (catalog.products || [])
         .filter(
           (p) =>
             (category === "all" || p.categoryId === category) &&
             (!search || `${p.name}${p.subtitle}`.includes(search)),
         )
-        .map((p) => ({ ...p, quantity: cart[p.id] || 0 })),
+        .map((p) => ({ ...p, quantity: cartQty[p.id] || 0 })),
       orders: (profile ? profile.orders : [])
         .filter((o) => orderFilter === "all" || o.status === orderFilter)
         .map((o) => ({
@@ -158,7 +211,7 @@ Page({
     }
   },
   switchTab(e) {
-    this.setData({ tab: e.currentTarget.dataset.tab });
+    this.setData({ tab: e.currentTarget.dataset.tab, cartOpen: false });
     wx.pageScrollTo({ scrollTop: 0, duration: 0 });
   },
   selectCategory(e) {
@@ -207,39 +260,159 @@ Page({
     if (name === "微信用户") return;
     this.run(() => api(`profile/${this.uid}`, "POST", { name }), "昵称已保存");
   },
-  add(e) {
+
+  // ---------- 定制 ----------
+  customize(e) {
     if (!this.data.profile) {
       this.setData({ tab: "me" });
       wx.showToast({ title: "请先登录", icon: "none" });
       return;
     }
-    const { id, delta } = e.currentTarget.dataset;
-    const p = this.data.catalog.products.find((p) => p.id === id);
-    if (!p) return;
-    const cart = { ...this.data.cart };
-    const n = (cart[id] || 0) + Number(delta);
-    if (n > Math.min(p.stock, p.limit)) {
+    const product = (this.data.catalog.products || []).find(
+      (p) => p.id === e.currentTarget.dataset.id,
+    );
+    if (!product) return;
+    this.openCustom(product);
+  },
+  openCustom(product) {
+    const iced = product.iced !== false;
+    const iceOptions = this.data.catalog.ice || emptyCatalog.ice;
+    const sugarOptions = this.data.catalog.sugar || emptyCatalog.sugar;
+    const left = Math.min(product.stock, product.limit) - (this.data.cartQty[product.id] || 0);
+    if (product.stock <= 0 || left <= 0) {
       wx.showToast({ title: "已到余量或每日限购数量", icon: "none" });
       return;
     }
-    if (n <= 0) delete cart[id];
-    else cart[id] = n;
-    this.setData({ cart });
-    wx.setStorageSync(`shop-cart-${this.uid}`, cart);
-    wx.removeStorageSync(`shop-pending-${this.uid}`);
-    this.derive();
-  },
-  showDetail(e) {
+    const custom = {
+      product,
+      iced,
+      ice: iced ? iceOptions[0] : "",
+      sugar: iced ? sugarOptions[0] : "",
+      quantity: 1,
+      left,
+    };
     this.setData({
-      detail: this.data.catalog.products.find(
-        (p) => p.id === e.currentTarget.dataset.id,
-      ),
+      customOpen: true,
+      custom,
+      customToppings: [],
+      toppingView: (this.data.catalog.toppings || []).map((t) => ({ ...t, on: false })),
+      cartOpen: false,
+    });
+    this.syncCustom();
+  },
+  syncCustom() {
+    const { custom, customToppings, catalog } = this.data;
+    if (!custom) return;
+    const map = {};
+    (catalog.toppings || []).forEach((t) => (map[t.id] = t));
+    const extra = customToppings.reduce((n, id) => n + ((map[id] && map[id].price) || 0), 0);
+    this.setData({
+      customExtra: extra,
+      customUnit: custom.product.price + extra,
     });
   },
-  closeDetail() {
-    this.setData({ detail: null });
+  pickIce(e) {
+    this.setData({ "custom.ice": e.currentTarget.dataset.value });
+  },
+  pickSugar(e) {
+    this.setData({ "custom.sugar": e.currentTarget.dataset.value });
+  },
+  toggleTopping(e) {
+    const id = e.currentTarget.dataset.id;
+    const list = this.data.customToppings.slice();
+    const at = list.indexOf(id);
+    if (at >= 0) list.splice(at, 1);
+    else {
+      if (list.length >= 4) {
+        wx.showToast({ title: "最多选 4 种小料", icon: "none" });
+        return;
+      }
+      list.push(id);
+    }
+    this.setData({
+      customToppings: list,
+      toppingView: this.data.toppingView.map((t) =>
+        t.id === id ? { ...t, on: !t.on } : t,
+      ),
+    });
+    this.syncCustom();
+  },
+  customQty(e) {
+    const delta = Number(e.currentTarget.dataset.delta);
+    const custom = this.data.custom;
+    if (!custom) return;
+    const next = custom.quantity + delta;
+    if (next < 1) {
+      this.closeCustom();
+      return;
+    }
+    if (next > custom.left) {
+      wx.showToast({ title: "已到余量或每日限购数量", icon: "none" });
+      return;
+    }
+    this.setData({ "custom.quantity": next });
+  },
+  closeCustom() {
+    this.setData({ customOpen: false, custom: null, customToppings: [], toppingView: [] });
   },
   noop() {},
+  confirmCustom() {
+    const { custom, customToppings, cart } = this.data;
+    if (!custom) return;
+    const toppingIds = customToppings.slice().sort();
+    const key = `${custom.product.id}#${custom.ice}#${custom.sugar}#${toppingIds.join(",")}`;
+    const next = cart.slice();
+    const found = next.find((line) => line.key === key);
+    if (found) found.quantity += custom.quantity;
+    else
+      next.push({
+        key,
+        productId: custom.product.id,
+        ice: custom.ice,
+        sugar: custom.sugar,
+        toppingIds,
+        quantity: custom.quantity,
+      });
+    this.saveCart(next);
+    this.closeCustom();
+    wx.showToast({ title: "已加入订单", icon: "none" });
+    wx.vibrateShort({ type: "light" });
+  },
+
+  // ---------- 购物车 ----------
+  toggleCart() {
+    if (!this.data.lines.length) return;
+    this.setData({ cartOpen: !this.data.cartOpen });
+  },
+  lineQty(e) {
+    const { key, delta } = e.currentTarget.dataset;
+    const line = this.data.cart.find((l) => l.key === key);
+    if (!line) return;
+    if (Number(delta) > 0) {
+      const product = (this.data.catalog.products || []).find((p) => p.id === line.productId);
+      const cap = product ? Math.min(product.stock, product.limit) : 99;
+      if ((this.data.cartQty[line.productId] || 0) >= cap) {
+        wx.showToast({ title: "已到余量或每日限购数量", icon: "none" });
+        return;
+      }
+    }
+    const next = this.data.cart
+      .map((l) => (l.key === key ? { ...l, quantity: l.quantity + Number(delta) } : l))
+      .filter((l) => l.quantity > 0);
+    this.saveCart(next);
+  },
+  removeLine(e) {
+    const key = e.currentTarget.dataset.key;
+    this.saveCart(this.data.cart.filter((line) => line.key !== key));
+  },
+  clearCart() {
+    wx.showModal({
+      title: "清空已选？",
+      success: (r) => {
+        if (r.confirm) this.saveCart([]);
+      },
+    });
+  },
   checkout() {
     if (!this.data.quantity) return;
     if (!this.data.profile) {

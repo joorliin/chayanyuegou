@@ -1,1 +1,30 @@
-<view class="checkout-page"><view class="heading">确认订单</view><view class="subtitle">使用积分下单，门店接单后开始制作。</view><view wx:if="{{loading}}" class="loading">正在确认订单…</view><view wx:if="{{error}}" class="error">{{error}}<button wx:if="{{!profile}}" bindtap="load">重新加载</button></view><block wx:if="{{profile}}"><view class="checkout-items"><view wx:for="{{lines}}" wx:key="product.id" class="checkout-line"><image src="/assets/couple/{{item.product.art}}.png" mode="aspectFit"/><view><view>{{item.product.name}}</view><text>{{item.product.price}} 积分 × {{item.quantity}}</text></view><text>{{item.product.price * item.quantity}} 积分</text></view></view><view class="label">备注</view><textarea value="{{note}}" bindinput="input" maxlength="200" disabled="{{busy}}" placeholder="比如：少冰、不要糖。"/><view class="checkout-total"><text>可用 {{profile.balance}} 积分</text><view>共 {{total}} 积分</view></view><view class="subtitle">下单后门店接单制作，可在订单页查看进度。取消未完成订单，积分会原数退回。</view><button class="primary" bindtap="submit" disabled="{{busy || loading || !lines.length || total > profile.balance}}" loading="{{busy}}">{{total > profile.balance ? '积分不足' : busy ? '正在提交…' : '确认下单'}}</button></block></view>
+<view class="checkout-page">
+  <view class="heading">确认订单</view>
+  <view class="subtitle">使用积分下单，门店接单后开始制作。</view>
+  <view wx:if="{{loading}}" class="loading">正在确认订单…</view>
+  <view wx:if="{{error}}" class="error">{{error}}<text wx:if="{{!profile}}" class="retry" bindtap="load">　重新加载</text></view>
+
+  <block wx:if="{{profile}}">
+    <view class="checkout-items">
+      <view wx:for="{{lines}}" wx:key="key" class="checkout-line">
+        <image src="/assets/couple/{{item.product.art}}.png" mode="aspectFit"/>
+        <view class="checkout-copy">
+          <view class="checkout-name">{{item.product.name}}</view>
+          <text wx:if="{{item.spec}}" class="checkout-spec">{{item.spec}}</text>
+          <text class="checkout-unit">{{item.unit}} 积分 × {{item.quantity}}</text>
+        </view>
+        <text class="checkout-amount">{{item.lineTotal}} 积分</text>
+      </view>
+    </view>
+
+    <view class="label">备注</view>
+    <textarea value="{{note}}" bindinput="input" maxlength="200" disabled="{{busy}}" placeholder="比如：不要吸管、分两杯装。"/>
+
+    <view class="checkout-total">
+      <text>共 {{quantity}} 件 · 可用 {{profile.balance}} 积分</text>
+      <view>共 {{total}} 积分</view>
+    </view>
+    <view class="subtitle">下单后门店接单制作，可在订单页查看进度。取消未完成订单，积分会原数退回。</view>
+    <button class="primary checkout-submit" bindtap="submit" disabled="{{busy || loading || !lines.length || total > profile.balance}}" loading="{{busy}}">{{total > profile.balance ? '积分不足' : busy ? '正在提交…' : '确认下单'}}</button>
+  </block>
+</view>
