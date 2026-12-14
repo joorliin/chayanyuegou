@@ -18,7 +18,7 @@ export const coupleConfig = {
   // 体验版 / 正式版给别人用都不需要备案域名。数据存云数据库。
   cloudMode: true,
   // 云开发控制台 → 设置 → 环境 ID，形如 chayan-yuegou-1a2b3c
-  cloudEnv: "YOUR_ENV_ID",
+  cloudEnv: "cloud1-d6gbtcxfp27bd5aab",
 
   // 关闭云开发（cloudMode: false）时，下面这行才会生效
   apiBase: API[current],

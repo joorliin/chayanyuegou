@@ -37,3 +37,6 @@ page{background:#f7f6f2;color:#293c34;font-family:PingFang SC,Microsoft YaHei,sa
 .hit-text{position:absolute;font-size:44rpx;line-height:1;font-weight:bold;color:#8a5628;pointer-events:none;animation:float-up .9s ease-out forwards;z-index:3;white-space:nowrap}
 .hit-text.crit{font-size:60rpx;color:#d94f3d;text-shadow:0 0 14rpx rgba(217,79,61,.45)}
 @keyframes float-up{0%{opacity:0;transform:translateY(10rpx) scale(.5)}20%{opacity:1;transform:translateY(-6rpx) scale(1.2)}45%{transform:translateY(-46rpx) scale(1)}100%{opacity:0;transform:translateY(-130rpx) scale(1)}}
+/* 门店管理入口 */
+.admin-entry{display:flex;align-items:center;justify-content:space-between;background:#fffef9;border:1rpx solid #e3e5dd;border-radius:12rpx;padding:28rpx 24rpx;margin:22rpx 0;font-size:28rpx}
+.admin-entry text{font-size:20rpx;color:#637068}

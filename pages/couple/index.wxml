@@ -89,6 +89,7 @@
         <view data-tab="orders" bindtap="switchTab">我的订单<text>{{orderCount}} 单 ›</text></view>
         <view data-tab="menu" bindtap="switchTab">继续点单<text>今日茶单 ›</text></view>
       </view>
+      <view class="admin-entry" bindtap="openAdmin">门店管理<text>接单、改状态、看统计 ›</text></view>
       <view class="settings"><view class="heading">积分说明</view><view class="subtitle">积分用于本店点单，不做充值、不能提现。每日签到可领取积分，取消订单原数退回。</view></view>
       <view class="timeline"><view class="heading">最近记录</view><view wx:for="{{events}}" wx:key="id" class="timeline-row"><text>{{item.date}}</text><view>{{item.text}}</view><text>{{item.deltaText}}</text></view><view wx:if="{{!events.length}}" class="empty">还没有记录，先点一杯吧。</view></view>
     </block>

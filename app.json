@@ -9,7 +9,8 @@
   "sitemapLocation": "sitemap.json",
   "pages": [
     "pages/couple/index",
-    "pages/couple/checkout/index"
+    "pages/couple/checkout/index",
+    "pages/admin/index"
   ],
   "lazyCodeLoading": "requiredComponents",
   "style": "v2",

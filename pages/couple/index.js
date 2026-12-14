@@ -342,6 +342,9 @@ Page({
     }
     this.run(() => api(`entries/${this.uid}/${id}`, "POST", { action }));
   },
+  openAdmin() {
+    wx.navigateTo({ url: "/pages/admin/index" });
+  },
   copyId(e) {
     wx.setClipboardData({ data: e.currentTarget.dataset.id });
   },

@@ -47,6 +47,11 @@ function cloudApi(path, data) {
   if (seg[0] === "entries" && seg.length === 2) return call("entry", { body: data });
   if (seg[0] === "entries" && seg.length === 3)
     return call("entry-action", { entryId: seg[2], body: data });
+  if (rawPath === "admin") return call("admin", { query });
+  if (seg[0] === "admin" && seg[1] === "orders" && seg[2])
+    return call("admin-order", { orderId: seg[2], body: data });
+  if (seg[0] === "admin" && seg[1] && seg[2])
+    return call("admin-save", { kind: seg[1], entityId: seg[2], body: data });
   return Promise.reject(new Error("接口不存在"));
 }
 

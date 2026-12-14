@@ -27,6 +27,7 @@ function seed() {
       dailyCoins: 20,
       initialCoins: 200,
       maintenance: false,
+      adminKey: 'chayan2026',
     },
     users: [],
     categories: [
@@ -313,8 +314,10 @@ async function react(uid, entryId, body) {
   });
 }
 
-async function admin() {
+async function admin(key) {
   const state = await load();
+  const expected = state.config.adminKey || 'chayan2026';
+  if (key !== expected) fail('管理密码不正确', 'FORBIDDEN');
   const valid = state.orders.filter((o) => o.status !== 'cancelled');
   return {
     ...state,
@@ -448,8 +451,11 @@ exports.main = async (event) => {
       if (!me) fail('请先登录', 'UNAUTHORIZED');
       return { ok: true, data: await react(me.id, event.entryId, body) };
     }
-    if (path === 'admin') return { ok: true, data: await admin() };
+    if (path === 'admin') return { ok: true, data: await admin(query.adminKey) };
     if (path === 'admin-order') {
+      const snapshot = await load();
+      const expected = snapshot.config.adminKey || 'chayan2026';
+      if (body.adminKey !== expected) fail('管理密码不正确', 'FORBIDDEN');
       return { ok: true, data: await transition('', event.orderId, body, true) };
     }
     if (path === 'admin-save') {
