@@ -14,6 +14,25 @@ const emptyCatalog = {
   },
 };
 
+// 杯型价格
+const sizeOf = (product, id) => {
+  if (id === "venti" && product.priceVenti > 0)
+    return { id: "venti", name: "超大杯", price: product.priceVenti };
+  if (id === "large")
+    return { id: "large", name: "大杯", price: product.priceLarge || product.price };
+  return { id: "medium", name: "中杯", price: product.price };
+};
+
+const sizesOf = (product) => {
+  const list = [
+    { id: "medium", name: "中杯", price: product.price },
+    { id: "large", name: "大杯", price: product.priceLarge || product.price },
+  ];
+  if (product.priceVenti > 0)
+    list.push({ id: "venti", name: "超大杯", price: product.priceVenti });
+  return list;
+};
+
 Page({
   data: {
     tab: "menu",
@@ -21,6 +40,7 @@ Page({
     search: "",
     apiOrigin,
     catalog: emptyCatalog,
+    categoryGroups: [],
     products: [],
     profile: null,
     loading: true,
@@ -42,7 +62,7 @@ Page({
     avatarUrl: "",
     needProfile: false,
     demo: coupleConfig.demoMode,
-    // 定制（冰度 / 糖度 / 小料）
+    // 定制（杯型 / 奶类 / 冰度 / 糖度 / 小料）
     customOpen: false,
     custom: null,
     customToppings: [],
@@ -115,6 +135,12 @@ Page({
         needProfile: !!profile && (!profile.avatar || profile.name === "微信用户"),
         demo: coupleConfig.demoMode && catalog.demo,
       });
+      // 首次进店默认停在第一个品牌，避免一上来铺 150 多款商品
+      if (!this.categoryInit && catalog.categories && catalog.categories.length) {
+        this.categoryInit = true;
+        if (this.data.category === "all")
+          this.setData({ category: catalog.categories[0].id });
+      }
       this.derive();
     } catch (e) {
       this.setData({ error: e.message });
@@ -128,6 +154,8 @@ Page({
     (catalog.toppings || []).forEach((t) => (toppingMap[t.id] = t));
     const productMap = {};
     (catalog.products || []).forEach((p) => (productMap[p.id] = p));
+    const categoryMap = {};
+    (catalog.categories || []).forEach((c) => (categoryMap[c.id] = c));
 
     const cartQty = {};
     let total = 0,
@@ -136,22 +164,33 @@ Page({
       .map((line) => {
         const product = productMap[line.productId];
         if (!product) return null;
+        const brand = categoryMap[product.categoryId] || {};
+        const size = sizeOf(product, line.size);
+        const milk = ((brand.milks || []).find((m) => m.id === line.milkId)) || null;
         const toppings = (line.toppingIds || [])
           .map((id) => toppingMap[id])
           .filter(Boolean)
           .map((t) => ({ id: t.id, name: t.name, price: t.price }));
         const extra = toppings.reduce((n, t) => n + t.price, 0);
-        const unit = product.price + extra;
+        const unit = size.price + (milk ? milk.price : 0) + extra;
         total += unit * line.quantity;
         quantity += line.quantity;
         cartQty[product.id] = (cartQty[product.id] || 0) + line.quantity;
         return {
           ...line,
           product,
+          size,
+          milk,
           toppings,
           unit,
           extra,
-          spec: [line.ice, line.sugar, toppings.map((t) => t.name).join("·")]
+          spec: [
+            size.name,
+            milk ? milk.name : "",
+            line.ice,
+            line.sugar,
+            toppings.map((t) => t.name).join("·"),
+          ]
             .filter(Boolean)
             .join(" / "),
           lineTotal: unit * line.quantity,
@@ -159,7 +198,20 @@ Page({
       })
       .filter(Boolean);
 
+    const groups = [];
+    (catalog.categories || []).forEach((c) => {
+      const key = c.group === "coffee" ? "coffee" : "tea";
+      let group = groups.find((g) => g.key === key);
+      if (!group) {
+        group = { key, name: key === "coffee" ? "咖啡品牌" : "茶饮品牌", items: [] };
+        groups.push(group);
+      }
+      group.items.push(c);
+    });
+    groups.sort((a, b) => (a.key === "coffee" ? -1 : 1));
+
     this.setData({
+      categoryGroups: groups,
       lines,
       cartQty,
       total,
@@ -170,7 +222,11 @@ Page({
             (category === "all" || p.categoryId === category) &&
             (!search || `${p.name}${p.subtitle}`.includes(search)),
         )
-        .map((p) => ({ ...p, quantity: cartQty[p.id] || 0 })),
+        .map((p) => ({
+          ...p,
+          quantity: cartQty[p.id] || 0,
+          sizeHint: p.priceVenti > 0 ? "中杯 / 大杯 / 超大杯" : "中杯 / 大杯",
+        })),
       orders: (profile ? profile.orders : [])
         .filter((o) => orderFilter === "all" || o.status === orderFilter)
         .map((o) => ({
@@ -283,8 +339,17 @@ Page({
       wx.showToast({ title: "已到余量或每日限购数量", icon: "none" });
       return;
     }
+    const brand = (this.data.catalog.categories || []).find(
+      (c) => c.id === product.categoryId,
+    ) || {};
+    const milks = (brand.milks || []).filter((m) => m.active !== false);
     const custom = {
       product,
+      brandName: brand.name || "",
+      sizes: sizesOf(product),
+      size: "medium",
+      milks,
+      milkId: milks.length ? milks[0].id : "",
       iced,
       ice: iced ? iceOptions[0] : "",
       sugar: iced ? sugarOptions[0] : "",
@@ -305,11 +370,21 @@ Page({
     if (!custom) return;
     const map = {};
     (catalog.toppings || []).forEach((t) => (map[t.id] = t));
+    const size = custom.sizes.find((s) => s.id === custom.size) || custom.sizes[0];
+    const milk = custom.milks.find((m) => m.id === custom.milkId) || null;
     const extra = customToppings.reduce((n, id) => n + ((map[id] && map[id].price) || 0), 0);
     this.setData({
       customExtra: extra,
-      customUnit: custom.product.price + extra,
+      customUnit: size.price + (milk ? milk.price : 0) + extra,
     });
+  },
+  pickSize(e) {
+    this.setData({ "custom.size": e.currentTarget.dataset.id });
+    this.syncCustom();
+  },
+  pickMilk(e) {
+    this.setData({ "custom.milkId": e.currentTarget.dataset.id });
+    this.syncCustom();
   },
   pickIce(e) {
     this.setData({ "custom.ice": e.currentTarget.dataset.value });
@@ -360,7 +435,7 @@ Page({
     const { custom, customToppings, cart } = this.data;
     if (!custom) return;
     const toppingIds = customToppings.slice().sort();
-    const key = `${custom.product.id}#${custom.ice}#${custom.sugar}#${toppingIds.join(",")}`;
+    const key = `${custom.product.id}#${custom.size}#${custom.milkId}#${custom.ice}#${custom.sugar}#${toppingIds.join(",")}`;
     const next = cart.slice();
     const found = next.find((line) => line.key === key);
     if (found) found.quantity += custom.quantity;
@@ -368,6 +443,8 @@ Page({
       next.push({
         key,
         productId: custom.product.id,
+        size: custom.size,
+        milkId: custom.milkId,
         ice: custom.ice,
         sugar: custom.sugar,
         toppingIds,

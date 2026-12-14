@@ -1,5 +1,13 @@
 import { api, uuid } from "../../../services/couple";
 
+const sizeOf = (product, id) => {
+  if (id === "venti" && product.priceVenti > 0)
+    return { id: "venti", name: "超大杯", price: product.priceVenti };
+  if (id === "large")
+    return { id: "large", name: "大杯", price: product.priceLarge || product.price };
+  return { id: "medium", name: "中杯", price: product.price };
+};
+
 Page({
   data: {
     loading: true,
@@ -35,18 +43,35 @@ Page({
       this.cart = valid;
       const toppingMap = {};
       (catalog.toppings || []).forEach((t) => (toppingMap[t.id] = t));
+      const categoryMap = {};
+      (catalog.categories || []).forEach((c) => (categoryMap[c.id] = c));
       const lines = valid.map((line) => {
         const product = (catalog.products || []).find((p) => p.id === line.productId);
+        const brand = categoryMap[product.categoryId] || {};
+        const size = sizeOf(product, line.size);
+        const milk = (brand.milks || []).find((m) => m.id === line.milkId) || null;
         const toppings = (line.toppingIds || []).map((id) => toppingMap[id]).filter(Boolean);
-        const unit = product ? product.price + toppings.reduce((n, t) => n + t.price, 0) : 0;
+        const unit =
+          size.price +
+          (milk ? milk.price : 0) +
+          toppings.reduce((n, t) => n + t.price, 0);
         return {
           key: line.key,
           product,
+          brand: brand.name || "",
           quantity: line.quantity,
           toppings,
+          size,
+          milk,
           unit,
           lineTotal: unit * line.quantity,
-          spec: [line.ice, line.sugar, toppings.map((t) => t.name).join("·")]
+          spec: [
+            size.name,
+            milk ? milk.name : "",
+            line.ice,
+            line.sugar,
+            toppings.map((t) => t.name).join("·"),
+          ]
             .filter(Boolean)
             .join(" / "),
         };
@@ -79,6 +104,8 @@ Page({
       items: this.cart.map((line) => ({
         productId: line.productId,
         quantity: line.quantity,
+        size: line.size || "medium",
+        milkId: line.milkId || "",
         ice: line.ice || "",
         sugar: line.sugar || "",
         toppingIds: line.toppingIds || [],

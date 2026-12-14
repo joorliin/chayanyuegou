@@ -19,7 +19,7 @@
       <view class="hero-inner">
         <view class="hero-kicker">今日现煮</view>
         <view class="hero-title">一杯一杯<text>认真做</text></view>
-        <view class="hero-desc">招牌奶茶 · 鲜果茶 · 原叶纯茶 · 小食</view>
+        <view class="hero-desc">咖啡 · 奶茶 · 鲜果茶 · 纯茶</view>
         <view class="hero-note">点单后门店接单，做好通知你取。</view>
       </view>
       <view class="hero-seal"><text>现点</text><text>现做</text></view>
@@ -34,8 +34,8 @@
     <view class="section-head">
       <view class="section-title">
         <view class="rule"></view>
-        <view class="heading">今日茶单</view>
-        <text class="section-sub">现点现做，每日限量供应</text>
+        <view class="heading">品牌菜单</view>
+        <text class="section-sub">按品牌挑，中杯 / 大杯可选</text>
       </view>
       <input class="search" placeholder="搜索饮品" value="{{search}}" data-field="search" bindinput="input"/>
     </view>
@@ -43,32 +43,35 @@
     <view class="menu-layout">
       <view class="categories">
         <view class="cat {{category === 'all' ? 'active' : ''}}" data-id="all" bindtap="selectCategory">
-          <text class="cat-name">全部</text><text class="cat-sub">今日供应</text>
+          <text class="cat-name">全部</text><text class="cat-sub">所有品牌</text>
         </view>
-        <view wx:for="{{catalog.categories}}" wx:key="id" class="cat {{category === item.id ? 'active' : ''}}" data-id="{{item.id}}" bindtap="selectCategory">
-          <text class="cat-name">{{item.name}}</text><text class="cat-sub">{{item.subtitle}}</text>
-        </view>
+        <block wx:for="{{categoryGroups}}" wx:key="key" wx:for-item="group">
+          <view class="cat-group">{{group.name}}</view>
+          <view wx:for="{{group.items}}" wx:key="id" wx:for-item="brand" class="cat {{category === brand.id ? 'active' : ''}}" data-id="{{brand.id}}" bindtap="selectCategory">
+            <text class="cat-name">{{brand.name}}</text><text class="cat-sub">{{brand.subtitle}}</text>
+          </view>
+        </block>
         <view class="cat-end">好茶<view>慢慢喝</view></view>
       </view>
 
       <view class="products">
         <view wx:for="{{products}}" wx:key="id" class="product">
           <view class="pic" data-id="{{item.id}}" bindtap="customize">
-            <image src="/assets/couple/{{item.art}}.png" mode="aspectFit"/>
+            <image src="/assets/couple/{{item.art}}.png" mode="aspectFit" lazy-load/>
             <text wx:if="{{item.tag}}" class="tag">{{item.tag}}</text>
             <text wx:if="{{item.quantity}}" class="qty-badge">{{item.quantity}}</text>
           </view>
           <view class="product-copy">
             <view class="product-name" data-id="{{item.id}}" bindtap="customize">{{item.name}}</view>
             <view class="subtitle">{{item.subtitle}}</view>
-            <view class="stock">每日限 {{item.limit}} 份 · 余 {{item.stock}} 份</view>
+            <view class="stock">{{item.sizeHint}} · 每日限 {{item.limit}} 份</view>
             <view class="product-bottom">
-              <view class="price"><text class="num">{{item.price}}</text><text class="unit">积分</text></view>
+              <view class="price"><text class="num">{{item.price}}</text><text class="unit">积分起</text></view>
               <view class="add-btn {{!item.stock ? 'off' : ''}}" data-id="{{item.id}}" bindtap="customize">＋</view>
             </view>
           </view>
         </view>
-        <view wx:if="{{!products.length && !loading}}" class="empty">这个分类还没有商品<view>换个分类或关键词看看。</view></view>
+        <view wx:if="{{!products.length && !loading}}" class="empty">这个品牌还没有商品<view>换个品牌或关键词看看。</view></view>
       </view>
     </view>
 
@@ -180,10 +183,10 @@
 
       <view class="profile-links">
         <view data-tab="orders" bindtap="switchTab">我的订单<text>{{orderCount}} 单 ›</text></view>
-        <view data-tab="menu" bindtap="switchTab">继续点单<text>今日茶单 ›</text></view>
+        <view data-tab="menu" bindtap="switchTab">继续点单<text>品牌菜单 ›</text></view>
       </view>
 
-      <view class="admin-entry" bindtap="openAdmin">门店管理<text>接单、商品、小料、留言 ›</text></view>
+      <view class="admin-entry" bindtap="openAdmin">门店管理<text>接单、品牌、商品、小料、留言 ›</text></view>
 
       <view class="settings"><view class="heading">积分说明</view><view class="subtitle">积分用于本店点单，不做充值、不能提现。每日签到可领取积分，取消订单原数退回。</view></view>
 
@@ -235,12 +238,26 @@
         <image class="sheet-pic" src="/assets/couple/{{custom.product.art}}.png" mode="aspectFit"/>
         <view class="sheet-title">
           <view class="heading">{{custom.product.name}}</view>
-          <view class="subtitle">{{custom.product.description}}</view>
+          <view class="subtitle">{{custom.brandName}} · {{custom.product.description}}</view>
         </view>
         <view class="sheet-close" bindtap="closeCustom">×</view>
       </view>
 
       <scroll-view scroll-y class="sheet-body">
+        <view class="option-block">
+          <view class="option-title">杯型<text>必选</text></view>
+          <view class="chips">
+            <view wx:for="{{custom.sizes}}" wx:key="id" class="chip chip-price {{custom.size === item.id ? 'on' : ''}}" data-id="{{item.id}}" bindtap="pickSize">{{item.name}} <text>{{item.price}}</text></view>
+          </view>
+        </view>
+
+        <view wx:if="{{custom.milks.length}}" class="option-block">
+          <view class="option-title">奶类<text>必选</text></view>
+          <view class="chips">
+            <view wx:for="{{custom.milks}}" wx:key="id" class="chip chip-price {{custom.milkId === item.id ? 'on' : ''}}" data-id="{{item.id}}" bindtap="pickMilk">{{item.name}}<text wx:if="{{item.price}}"> +{{item.price}}</text></view>
+          </view>
+        </view>
+
         <block wx:if="{{custom.iced}}">
           <view class="option-block">
             <view class="option-title">冰度<text>必选</text></view>
@@ -255,6 +272,7 @@
             </view>
           </view>
         </block>
+
         <view wx:if="{{toppingView.length}}" class="option-block">
           <view class="option-title">小料<text>可多选，最多 4 种</text></view>
           <view class="chips">

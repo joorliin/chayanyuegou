@@ -52,6 +52,10 @@ button[disabled]{opacity:.45;color:inherit}
 .actions button{margin-left:14rpx;font-size:22rpx;padding:12rpx 26rpx}
 
 /* 列表 */
+.brand-head{display:flex;align-items:baseline;justify-content:space-between;margin:24rpx 0 12rpx;padding-left:14rpx;border-left:6rpx solid #B2262D}
+.brand-head .brand-name{font-family:"Songti SC","STSong",serif;font-size:28rpx;letter-spacing:2rpx}
+.brand-head .brand-count{font-size:18rpx;color:#A9967C}
+.milk-area{height:220rpx}
 .admin-bar{display:flex;align-items:center;justify-content:space-between;margin-bottom:16rpx;font-size:20rpx;color:#8B7A64}
 .admin-bar.sub{margin-top:34rpx;padding-top:22rpx;border-top:1rpx dashed rgba(150,116,80,.3);font-family:"Songti SC","STSong",serif;font-size:26rpx;color:#2C2622}
 .admin-add{background:#B2262D;color:#FFF6E8;font-size:21rpx;padding:10rpx 24rpx;border-radius:30rpx}

@@ -58,32 +58,39 @@
     <!-- ===== 商品 ===== -->
     <block wx:elif="{{tab === 'products'}}">
       <view class="admin-bar">
-        <text>共 {{products.length}} 个商品 · 小料在本页下方统一管理</text>
-        <view class="admin-add" bindtap="openProduct">＋ 新增</view>
+        <text>共 {{products.length}} 个商品 · {{categories.length}} 个品牌</text>
+        <view class="admin-add" bindtap="openProduct">＋ 新增商品</view>
       </view>
-      <view wx:for="{{products}}" wx:key="id" class="row">
-        <image class="row-pic" src="/assets/couple/{{item.art}}.png" mode="aspectFit"/>
-        <view class="row-main">
-          <view class="row-name">{{item.name}}<text class="pill">{{item.categoryName}}</text></view>
-          <view class="row-sub">{{item.subtitle}}</view>
-          <view class="row-meta">{{item.price}} 积分 · 余 {{item.stock}} · 限购 {{item.limit}} · {{item.specText}}</view>
+      <block wx:for="{{productGroups}}" wx:key="id" wx:for-item="group">
+        <view class="brand-head">
+          <text class="brand-name">{{group.name}}</text>
+          <text class="brand-count">{{group.count}} 款 · {{group.group === 'coffee' ? '咖啡' : '茶饮'}}</text>
         </view>
-        <view class="row-actions">
-          <text class="state {{item.active ? '' : 'off'}}">{{item.active ? '上架' : '下架'}}</text>
-          <view class="mini" data-id="{{item.id}}" bindtap="openProduct">编辑</view>
-          <view class="mini danger" data-kind="products" data-id="{{item.id}}" data-name="{{item.name}}" bindtap="removeEntity">删除</view>
+        <view wx:for="{{group.items}}" wx:key="id" wx:for-item="item" class="row">
+          <image class="row-pic" src="/assets/couple/{{item.art}}.png" mode="aspectFit"/>
+          <view class="row-main">
+            <view class="row-name">{{item.name}}</view>
+            <view class="row-sub">{{item.subtitle}}</view>
+            <view class="row-meta">中杯 {{item.price}} · 大杯 {{item.priceLarge}}<text wx:if="{{item.priceVenti}}"> · 超大 {{item.priceVenti}}</text> · 余 {{item.stock}}</view>
+            <view class="row-meta">{{item.specText}}</view>
+          </view>
+          <view class="row-actions">
+            <text class="state {{item.active ? '' : 'off'}}">{{item.active ? '上架' : '下架'}}</text>
+            <view class="mini" data-id="{{item.id}}" bindtap="openProduct">编辑</view>
+            <view class="mini danger" data-kind="products" data-id="{{item.id}}" data-name="{{item.name}}" bindtap="removeEntity">删除</view>
+          </view>
         </view>
-      </view>
+      </block>
       <view wx:if="{{!products.length}}" class="empty">还没有商品，先新增一个。</view>
 
       <view class="admin-bar sub">
-        <text>分类</text>
-        <view class="admin-add" bindtap="openCategory">＋ 新增分类</view>
+        <text>品牌分类 · {{categories.length}} 个</text>
+        <view class="admin-add" bindtap="openCategory">＋ 新增品牌</view>
       </view>
       <view wx:for="{{categories}}" wx:key="id" class="row slim">
         <view class="row-main">
           <view class="row-name">{{item.name}}<text class="state {{item.active ? '' : 'off'}}">{{item.active ? '显示' : '隐藏'}}</text></view>
-          <view class="row-sub">{{item.subtitle}} · 排序 {{item.sort}}</view>
+          <view class="row-sub">{{item.group === 'coffee' ? '咖啡品牌' : '茶饮品牌'}} · 排序 {{item.sort}} · 奶类 {{item.milks.length}} 种</view>
         </view>
         <view class="row-actions">
           <view class="mini" data-id="{{item.id}}" bindtap="openCategory">编辑</view>
@@ -160,7 +167,9 @@
           </view>
           <view class="field"><text>副标题</text><input value="{{form.subtitle}}" data-field="subtitle" bindinput="onField" placeholder="如 现煮黑糖珍珠"/></view>
           <view class="field col"><text>商品描述</text><textarea class="form-textarea" value="{{form.description}}" data-field="description" bindinput="onField" maxlength="500" placeholder="一杯的做法和口感"/></view>
-          <view class="field"><text>售价（积分）</text><input type="number" value="{{form.price}}" data-field="price" bindinput="onField"/></view>
+          <view class="field"><text>中杯价（积分）</text><input type="number" value="{{form.price}}" data-field="price" bindinput="onField"/></view>
+          <view class="field"><text>大杯价（积分）</text><input type="number" value="{{form.priceLarge}}" data-field="priceLarge" bindinput="onField"/></view>
+          <view class="field"><text>超大杯价（0 = 不提供）</text><input type="number" value="{{form.priceVenti}}" data-field="priceVenti" bindinput="onField"/></view>
           <view class="field"><text>库存</text><input type="number" value="{{form.stock}}" data-field="stock" bindinput="onField"/></view>
           <view class="field"><text>每日限购</text><input type="number" value="{{form.limit}}" data-field="limit" bindinput="onField"/></view>
           <view class="field"><text>角标</text><input value="{{form.tag}}" data-field="tag" bindinput="onField" placeholder="如 招牌"/></view>
@@ -182,7 +191,17 @@
         </block>
 
         <block wx:else>
-          <view class="field"><text>副标题</text><input value="{{form.subtitle}}" data-field="subtitle" bindinput="onField" placeholder="如 当季水果"/></view>
+          <view class="field">
+            <text>分组</text>
+            <picker mode="selector" range="{{groups}}" range-key="name" value="{{groupIndex}}" bindchange="pickGroup">
+              <view class="picker">{{groups[groupIndex].name}}</view>
+            </picker>
+          </view>
+          <view class="field"><text>副标题</text><input value="{{form.subtitle}}" data-field="subtitle" bindinput="onField" placeholder="如 可换六种奶"/></view>
+          <view class="field col">
+            <text>奶类选项（一行一个，名称,加价）</text>
+            <textarea class="form-textarea milk-area" value="{{milkText}}" bindinput="milkInput" maxlength="600" placeholder="一行一个，如 全脂牛奶,0；加价写 燕麦奶,3"></textarea>
+          </view>
           <view class="field"><text>排序</text><input type="number" value="{{form.sort}}" data-field="sort" bindinput="onField"/></view>
           <view class="field"><text>显示</text><switch checked="{{form.active}}" color="#B2262D" data-field="active" bindchange="onSwitch"/></view>
         </block>

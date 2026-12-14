@@ -1,5 +1,6 @@
 const cloud = require('wx-server-sdk');
 const { randomUUID } = require('crypto');
+const MENU = require('./menu');
 
 cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV });
 const db = cloud.database();
@@ -29,8 +30,54 @@ function fail(message, code = 'BAD_REQUEST') {
   throw error;
 }
 
+// 把品牌菜单展开成 categories / products
+function buildMenu() {
+  const categories = [];
+  const products = [];
+  MENU.brands.forEach((brand, bi) => {
+    const coffee = brand.group === 'coffee';
+    categories.push({
+      id: brand.id,
+      name: brand.name,
+      subtitle: brand.subtitle || '',
+      group: coffee ? 'coffee' : 'tea',
+      sort: bi + 1,
+      active: true,
+      milks: (brand.milks || []).map((m, mi) => ({
+        id: `${brand.id}-milk-${mi + 1}`,
+        name: String(m[0]),
+        price: Number(m[1]) || 0,
+        sort: mi + 1,
+        active: true,
+      })),
+    });
+    (brand.drinks || []).forEach((d, di) => {
+      const price = Number(d[1]) || 0;
+      products.push({
+        id: `${brand.id}-${di + 1}`,
+        categoryId: brand.id,
+        name: String(d[0]),
+        subtitle: String(d[2] || ''),
+        description: `${brand.name} · ${d[2] || '招牌'}`,
+        price,
+        priceLarge: price + 4,
+        priceVenti: coffee ? price + 7 : 0,
+        art: brand.art || 'tea',
+        tag: di === 0 ? '招牌' : '',
+        stock: 99,
+        limit: 5,
+        sort: di + 1,
+        active: true,
+        iced: !(brand.id === 'house' && di >= 10),
+      });
+    });
+  });
+  return { categories, products };
+}
+
 function seed() {
   const at = now();
+  const menu = buildMenu();
   return {
     config: {
       name: '茶颜悦狗',
@@ -41,43 +88,12 @@ function seed() {
       adminKey: 'chayan2026',
       ice: DEFAULT_ICE.slice(),
       sugar: DEFAULT_SUGAR.slice(),
+      menuVersion: MENU.version,
     },
     toppings: DEFAULT_TOPPINGS(),
     users: [],
-    categories: [
-      { id: 'classic', name: '招牌奶茶', subtitle: '每天现煮', sort: 1, active: true },
-      { id: 'fruit', name: '鲜果茶', subtitle: '当季水果', sort: 2, active: true },
-      { id: 'pure', name: '原叶纯茶', subtitle: '不加奶也好喝', sort: 3, active: true },
-      { id: 'snack', name: '小食', subtitle: '配茶刚好', sort: 4, active: true },
-    ],
-    products: [
-      ['milktea', 'classic', '茉香奶绿', '茉莉初雪打底', '茉莉绿茶配鲜奶，少糖更清爽。', 12, 'tea', '招牌'],
-      ['pearl', 'classic', '珍珠奶茶', '黑糖珍珠现煮', '现煮黑糖珍珠，Q弹不粘牙。', 14, 'tea', '人气'],
-      ['oolong', 'classic', '桂花乌龙拿铁', '桂花香、奶香', '乌龙茶底加桂花蜜，奶香收尾。', 16, 'tea', '新品'],
-      ['mango', 'fruit', '杨枝甘露', '芒果 + 西柚 + 椰奶', '当季芒果打底，西柚粒和椰奶分层。', 18, 'flower', '当季'],
-      ['lemon', 'fruit', '鸭屎香柠檬茶', '手打柠檬，微涩回甘', '鸭屎香单丛配手打香水柠檬，冰饮最佳。', 15, 'flower', '解腻'],
-      ['passion', 'fruit', '满杯百香果', '整颗果肉，酸得刚好', '百香果果肉加蜂蜜，酸度可按口味调。', 16, 'flower', '人气'],
-      ['jasmine', 'pure', '茉香绿茶', '冷泡 6 小时', '冷泡茉莉绿茶，清甜不涩。', 10, 'garden', '冷泡'],
-      ['spring', 'pure', '四季春', '清香型乌龙', '四季春茶汤清亮，回甘明显。', 10, 'garden', '清爽'],
-      ['peach', 'pure', '蜜桃乌龙', '果香与茶香', '蜜桃果干窨制乌龙，无糖也好喝。', 12, 'garden', '无糖'],
-      ['taro', 'snack', '芋泥啵啵', '手打芋泥', '荔浦芋头手打，配小芋圆。', 14, 'bowl', '招牌'],
-      ['chicken', 'snack', '鸡米花', '现炸一份', '现点现炸，撒椒盐。', 12, 'bowl', '热食'],
-      ['fries', 'snack', '粗薯条', '外脆内绵', '粗切薯条，配番茄酱。', 10, 'bowl', '热食'],
-    ].map((p, i) => ({
-      id: String(p[0]),
-      categoryId: String(p[1]),
-      name: String(p[2]),
-      subtitle: String(p[3]),
-      description: String(p[4]),
-      price: Number(p[5]),
-      art: String(p[6]),
-      tag: String(p[7]),
-      stock: 99,
-      limit: 5,
-      sort: i + 1,
-      active: true,
-      iced: String(p[1]) !== 'snack',
-    })),
+    categories: menu.categories,
+    products: menu.products,
     orders: [],
     entries: [],
     events: [],
@@ -99,6 +115,13 @@ async function load() {
     });
     // 旧状态里的门店名统一改成现在的品牌名
     if (state.config.name === '茶颜小馆') state.config.name = '茶颜悦狗';
+    // 菜单改版：按品牌分类 + 杯型/奶类，一次性替换菜单，订单和用户保留
+    if (!state.config.menuVersion || state.config.menuVersion < MENU.version) {
+      const menu = buildMenu();
+      state.categories = menu.categories;
+      state.products = menu.products;
+      state.config.menuVersion = MENU.version;
+    }
     return state;
   } catch (error) {
     if (
@@ -174,11 +197,15 @@ async function catalog() {
   const state = await load();
   const categories = state.categories.filter((c) => c.active).sort((a, b) => a.sort - b.sort);
   const { adminKey, ...config } = state.config;
+  const order = new Map(categories.map((c, i) => [c.id, i]));
   return {
     categories,
     products: state.products
-      .filter((p) => p.active && categories.some((c) => c.id === p.categoryId))
-      .sort((a, b) => a.sort - b.sort),
+      .filter((p) => p.active && order.has(p.categoryId))
+      .sort(
+        (a, b) =>
+          order.get(a.categoryId) - order.get(b.categoryId) || (a.sort || 0) - (b.sort || 0),
+      ),
     toppings: (state.toppings || []).filter((t) => t.active).sort((a, b) => a.sort - b.sort),
     ice: config.ice || DEFAULT_ICE,
     sugar: config.sugar || DEFAULT_SUGAR,
@@ -235,6 +262,18 @@ async function order(uid, body) {
       if (!product) fail('有商品已下架，请刷新菜单');
       const quantity = Math.max(1, Math.min(99, Number(i.quantity) || 1));
       if (product.stock < quantity) fail(`${product.name}余量不足`);
+      // 杯型：中杯 / 大杯 / 超大杯（超大杯由商品 priceVenti > 0 决定）
+      const ventiPrice = Number(product.priceVenti) || 0;
+      const largePrice = Number(product.priceLarge) || product.price;
+      let size = { id: 'medium', name: '中杯', price: product.price };
+      if (i.size === 'venti' && ventiPrice > 0) size = { id: 'venti', name: '超大杯', price: ventiPrice };
+      else if (i.size === 'large') size = { id: 'large', name: '大杯', price: largePrice };
+      // 奶类：只有配了奶单的品牌（咖啡）才有
+      const category = state.categories.find((c) => c.id === product.categoryId);
+      const milks = ((category && category.milks) || []).filter((m) => m.active !== false);
+      const milk = milks.length ? milks.find((m) => m.id === i.milkId) || milks[0] : null;
+      const milkName = milk ? milk.name : '';
+      const milkPrice = milk ? Number(milk.price) || 0 : 0;
       const iced = product.iced !== false;
       const ice = iced ? String(i.ice || '').slice(0, 8) : '';
       const sugar = iced ? String(i.sugar || '').slice(0, 8) : '';
@@ -244,15 +283,22 @@ async function order(uid, body) {
         .filter(Boolean)
         .map((t) => ({ id: t.id, name: t.name, price: Number(t.price) || 0 }));
       const extra = toppings.reduce((n, t) => n + t.price, 0);
-      const price = product.price + extra;
-      const spec = [ice, sugar, toppings.map((t) => t.name).join('·')].filter(Boolean).join(' / ');
+      const price = size.price + milkPrice + extra;
+      const spec = [size.name, milkName, ice, sugar, toppings.map((t) => t.name).join('·')]
+        .filter(Boolean)
+        .join(' / ');
       return {
         productId: product.id,
         categoryId: product.categoryId,
         name: product.name,
         price,
-        basePrice: product.price,
+        basePrice: size.price,
         quantity,
+        size: size.id,
+        sizeName: size.name,
+        milkId: milk ? milk.id : '',
+        milkName,
+        milkPrice,
         ice,
         sugar,
         toppings,
@@ -413,8 +459,20 @@ async function save_(kind, entityId, body) {
         id: old ? old.id : newId(),
         name: String(body.name || '').slice(0, 12),
         subtitle: String(body.subtitle || '').slice(0, 40),
+        group: body.group === 'coffee' ? 'coffee' : 'tea',
         sort: Number(body.sort) || 0,
         active: body.active === undefined ? true : !!body.active,
+        milks: Array.isArray(body.milks)
+          ? body.milks
+              .map((m, i) => ({
+                id: m.id || `${old ? old.id : newId()}-milk-${i + 1}`,
+                name: String((m && m.name) || '').slice(0, 12),
+                price: Math.max(0, Number(m && m.price) || 0),
+                sort: i + 1,
+                active: m && m.active === false ? false : true,
+              }))
+              .filter((m) => m.name)
+          : (old && old.milks) || [],
       };
       if (!value.name) fail('请填写分类名称');
       if (old) Object.assign(old, value);
@@ -438,6 +496,8 @@ async function save_(kind, entityId, body) {
         subtitle: String(body.subtitle || '').slice(0, 60),
         description: String(body.description || '').slice(0, 500),
         price: Math.max(0, Number(body.price) || 0),
+        priceLarge: Math.max(0, Number(body.priceLarge) || Number(body.price) || 0),
+        priceVenti: Math.max(0, Number(body.priceVenti) || 0),
         stock: Math.max(0, Number(body.stock) || 0),
         limit: Math.max(1, Number(body.limit) || 5),
         sort: Number(body.sort) || 0,
