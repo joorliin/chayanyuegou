@@ -1,7 +1,7 @@
 <view class="admin-screen">
   <block wx:if="{{!authed}}">
     <view class="login-head">
-      <view class="seal-mark">悦<text>狗</text></view>
+      <image class="seal-mark" src="/assets/couple/brand-seal.png" mode="aspectFit"/>
       <view class="login-title">门店管理</view>
       <view class="login-sub">接单、改菜单、看留言</view>
     </view>
